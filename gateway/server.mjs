@@ -57,8 +57,8 @@ export function createGateway({
         200,
         JSON.stringify({
           status: "ok",
-          version: "0.3.1",
-          gateway_version: "0.3.1",
+          version: "0.3.2",
+          gateway_version: "0.3.2",
           revision: process.env.OBSERVATORY_BUILD_REVISION ?? "unknown",
         }),
         "application/json",
@@ -106,6 +106,17 @@ export function createGateway({
       const workspace = workspaces[0] ?? "local";
       const api = pathname.startsWith("/api/");
       const vpsRequest = api && workspace === "vps";
+      const snapshotImport = pathname === "/api/workspace/import";
+      if (
+        snapshotImport &&
+        (req.method !== "POST" || workspace !== "local" || workspaces.length > 1)
+      )
+        return send(
+          res,
+          404,
+          JSON.stringify({ error: { message: "Unknown endpoint." } }),
+          "application/json",
+        );
       // The dashboard and the local workspace are public and read-only. Account pages, every
       // action and the VPS workspace still need a signed-in, active ASafariM account.
       const publicRead =
@@ -315,7 +326,7 @@ export function createGateway({
             JSON.stringify({ refreshed: true }),
             "application/json",
           );
-        if (pathname !== "/api/summary")
+        if (pathname !== "/api/summary" && !snapshotImport)
           throw new AccessError(404, "Action not found.");
       }
       const signedInHome =
@@ -339,8 +350,10 @@ export function createGateway({
         "proxy-authorization",
         "transfer-encoding",
         "upgrade",
+        "x-observatory-import",
       ])
         delete headers[name];
+      if (snapshotImport) headers["x-observatory-import"] = "approved";
       const proxy = http.request(
         {
           hostname: target.hostname,
@@ -561,7 +574,7 @@ async function main() {
   }
   server.listen(8080, "0.0.0.0", () =>
     console.log(
-      "Observatory authenticated gateway 0.3.1 listening on port 8080",
+      "Observatory authenticated gateway 0.3.2 listening on port 8080",
     ),
   );
   const stop = () => {

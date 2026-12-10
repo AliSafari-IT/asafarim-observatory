@@ -26,9 +26,10 @@ func newSummaryHandler(config Config, slot chan struct{}) (http.Handler, error) 
 		mu.RLock()
 		defer mu.RUnlock()
 		writeJSON(w, struct {
+			Root       string          `json:"root"`
 			Configured bool            `json:"configured"`
 			Summary    json.RawMessage `json:"summary"`
-		}{strings.TrimSpace(os.Getenv("OPENAI_API_KEY")) != "", cached})
+		}{config.Root, strings.TrimSpace(os.Getenv("OPENAI_API_KEY")) != "", cached})
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {

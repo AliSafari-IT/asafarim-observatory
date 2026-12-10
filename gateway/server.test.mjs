@@ -120,7 +120,7 @@ test("anonymous visitors read the local workspace but not the VPS workspace, act
           if (status === 401)
             assert.equal((await r.json()).error.code, "sign_in_required");
         }
-        for (const path of ["/api/summary", "/api/refresh"])
+        for (const path of ["/api/summary", "/api/refresh", "/api/workspace/import"])
           assert.equal(
             (await fetch(url + path, { method: "POST", headers })).status,
             expected,
@@ -152,7 +152,7 @@ test("anonymous visitors read the local workspace but not the VPS workspace, act
     assert.equal(health.status, 200);
     const body = await health.json();
     assert.equal(body.status, "ok");
-    assert.equal(body.gateway_version, "0.3.1");
+    assert.equal(body.gateway_version, "0.3.2");
     assert.equal(
       body.revision,
       process.env.OBSERVATORY_BUILD_REVISION ?? "unknown",
@@ -343,7 +343,7 @@ test("viewer cannot invoke paid actions or review requests; admin needs CSRF and
   try {
     const c = await fetch(url + "/auth/context", { headers });
     assert.equal((await c.json()).role, "viewer");
-    for (const path of ["/api/summary", "/api/refresh"])
+    for (const path of ["/api/summary", "/api/refresh", "/api/workspace/import"])
       assert.equal(
         (await fetch(url + path, { method: "POST", headers })).status,
         403,
@@ -408,6 +408,8 @@ test("workspace IDs route to isolated private APIs; paths and disabled workspace
   ]) {
     const backend = http.createServer((req, res) => {
       seen.push({ id, url: req.url, method: req.method });
+      if (req.url === "/api/workspace/import")
+        assert.equal(req.headers["x-observatory-import"], "approved");
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify({ workspace: id }));
     });
@@ -477,10 +479,21 @@ test("workspace IDs route to isolated private APIs; paths and disabled workspace
       ).status,
       400,
     );
+    const imported = await fetch(url + "/api/workspace/import", {
+      method: "POST",
+      headers: { ...headers, "x-observatory-import": "forged" },
+    });
+    assert.equal(imported.status, 200);
+    assert.equal((await imported.json()).workspace, "local");
+    assert.equal((await fetch(url + "/api/workspace/import?workspace=vps", {
+      method: "POST",
+      headers,
+    })).status, 404);
     assert.deepEqual(seen, [
       { id: "local", url: "/api/snapshot", method: "GET" },
       { id: "vps", url: "/api/snapshot", method: "GET" },
       { id: "vps", url: "/api/summary", method: "POST" },
+      { id: "local", url: "/api/workspace/import", method: "POST" },
     ]);
     const context = await (
       await fetch(url + "/auth/context", { headers })
