@@ -482,7 +482,7 @@
       </p>
     </div>
     <div class="sidebar-footer">
-      Go <span>↔</span> Python <span>↔</span> Svelte<small>Dashboard v0.8.0</small>
+      Go <span>↔</span> Python <span>↔</span> Svelte<small>Dashboard v0.8.1</small>
     </div>
   </aside>
 
@@ -517,7 +517,8 @@
               >Browse repositories <span aria-hidden="true">↓</span></a
             >
             <a class="workspace-secondary" href="#ai-summary"
-              >AI summary <span aria-hidden="true">↗</span></a
+              >{aiState?.summary?.findings.length ? 'Read AI findings' : 'AI summary'}
+              <span aria-hidden="true">↓</span></a
             >
           </div>
           <div class="workspace-scan">
@@ -770,7 +771,9 @@
                         <a
                           class="repo-github"
                           href={github[0]}
-                          aria-label={`GitHub repository ${github[1]}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`GitHub repository ${github[1]} (opens in a new tab)`}
                         >
                           {github[1]} <span aria-hidden="true">↗</span>
                         </a>
@@ -912,7 +915,7 @@
         </details>
       </section>
       <footer>
-        <span>ASafariM Observatory <span class="footer-separator">/</span> Dashboard v0.8.0</span
+        <span>ASafariM Observatory <span class="footer-separator">/</span> Dashboard v0.8.1</span
         ><span
           >Saved data · {refreshed
             ? `View refreshed ${refreshed.toLocaleTimeString()}`
