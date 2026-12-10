@@ -398,3 +398,20 @@ test('the mobile repository directory is readable and usable without horizontal 
   await expect(result).toHaveAttribute('aria-expanded', 'true');
   await expect(table.getByText('/example/repos/repo-18', { exact: true })).toBeVisible();
 });
+
+test('GitHub opens in a new tab and preserves directory state', async ({ context, page }) => {
+  await fixtures(page);
+  await context.route('https://github.com/example/repo', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<title>Repository fixture</title>' })
+  );
+  await page.goto('/#repositories');
+  const search = page.getByRole('searchbox', { name: 'Search repositories by name or branch' });
+  await search.fill('local-repo-1');
+  const popupPromise = page.waitForEvent('popup');
+  await page.getByRole('link', { name: 'GitHub repository example/repo' }).click();
+  const popup = await popupPromise;
+  await expect(popup).toHaveURL('https://github.com/example/repo');
+  await expect(page).toHaveURL(/#repositories$/);
+  await expect(search).toHaveValue('local-repo-1');
+  await popup.close();
+});
