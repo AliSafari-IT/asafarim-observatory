@@ -281,7 +281,7 @@ test('the project case study loads before any workspace or authentication reques
     await page.getByRole('link', { name: 'Explore the dashboard' }).click();
     await expect(page).toHaveURL(/#workspace$/);
     await expect(page.getByRole('heading', { name: 'Workspace overview' })).toBeInViewport();
-    await page.getByRole('link', { name: 'inspect the AI summary' }).click();
+    await page.getByRole('link', { name: 'AI summary' }).click();
     await expect(page.getByRole('heading', { name: 'AI workspace summary' })).toBeInViewport();
   } finally {
     await page.close();
@@ -373,4 +373,28 @@ test('admins preview and publish a snapshot for a new laptop folder', async ({ p
   await panel.getByRole('button', { name: 'Publish public snapshot' }).click();
   await expect(panel.getByRole('status')).toContainText(next.root);
   await expect(page.getByText('new-checkout', { exact: true })).toBeVisible();
+});
+
+test('the mobile repository directory is readable and usable without horizontal scrolling', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await fixtures(page, 'viewer');
+  await page.goto('/#repositories');
+  const table = page.getByRole('table', { name: 'Repository status' });
+  const button = table.getByRole('button', { name: /local-repo-1(?:\s|$)/ }).first();
+  await expect(button).toBeVisible();
+  expect(
+    await button.evaluate((element) => parseFloat(getComputedStyle(element).fontSize))
+  ).toBeGreaterThanOrEqual(16);
+  expect(await table.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(320);
+  const search = page.getByRole('searchbox', { name: 'Search repositories by name or branch' });
+  await search.fill('local-repo-18');
+  await expect(button).toHaveCount(0);
+  const result = table.getByRole('button', { name: /local-repo-18/ });
+  await expect(result).toBeVisible();
+  await result.focus();
+  await page.keyboard.press('Enter');
+  await expect(result).toHaveAttribute('aria-expanded', 'true');
+  await expect(table.getByText('/example/repos/repo-18', { exact: true })).toBeVisible();
 });
