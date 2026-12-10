@@ -52,6 +52,7 @@ export interface AISummary {
 }
 
 export interface AISummaryState {
+  root?: string;
   configured: boolean;
   summary: AISummary | null;
 }

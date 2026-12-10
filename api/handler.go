@@ -16,7 +16,7 @@ import (
 	"github.com/AliSafari-IT/asafarim-observatory/repository"
 )
 
-const Version = "0.2.3"
+const Version = "0.2.4"
 
 type Config struct {
 	Root           string
@@ -27,8 +27,8 @@ type Config struct {
 	SummaryTimeout time.Duration
 }
 
-// New pins all file paths at startup. HTTP requests cannot choose workspaces,
-// scripts or commands. Snapshot endpoints read saved state without rescanning.
+// New pins operational paths at startup. Workspace roots identify saved
+// history and are never scanned by HTTP requests.
 func New(config Config) (http.Handler, error) {
 	if config.Timeout <= 0 {
 		return nil, errors.New("analysis timeout must be positive")
@@ -61,8 +61,12 @@ func New(config Config) (http.Handler, error) {
 	if !info.Mode().IsRegular() {
 		return nil, errors.New("analyzer must be a file")
 	}
-	// Bound concurrent Python processes; the dashboard can retry a busy response.
+	// The same slot bounds Python jobs even when the laptop workspace changes.
 	analysisSlot := make(chan struct{}, 1)
+	return newWorkspaceRouter(config, analysisSlot)
+}
+
+func workspaceHandler(config Config, analysisSlot chan struct{}) (http.Handler, error) {
 	summary, err := newSummaryHandler(config, analysisSlot)
 	if err != nil {
 		return nil, err

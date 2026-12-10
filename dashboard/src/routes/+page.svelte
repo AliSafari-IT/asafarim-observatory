@@ -37,6 +37,11 @@
   let authenticatedHosting = $state(false);
   let activeSection = $state('overview');
   let workspace = $state<WorkspaceID>('local');
+  let pendingSnapshot = $state<{ file: File; root: string; repositories: number } | null>(null);
+  let snapshotImportError = $state('');
+  let publishing = $state(false);
+  let publishedRoot = $state('');
+
   let workspaces = $state<{ id: WorkspaceID; label: string }[]>([
     { id: 'local', label: 'Local workspace' }
   ]);
@@ -164,15 +169,22 @@
       analysisError = a.status === 'rejected' ? message(a.reason) : '';
       missingHistory =
         s.status === 'rejected' && s.reason instanceof APIError && s.reason.status === 404;
-      if (s.status === 'fulfilled') snapshot = s.value;
+      if (s.status === 'fulfilled') {
+        if (snapshot?.root !== s.value.root) {
+          analysis = null;
+          aiState = null;
+        }
+        snapshot = s.value;
+      }
       lostWorkspace =
         requestedWorkspace === 'vps' &&
         s.status === 'rejected' &&
         s.reason instanceof APIError &&
         [401, 403].includes(s.reason.status);
-      if (a.status === 'fulfilled') analysis = a.value;
+      if (a.status === 'fulfilled' && (!snapshot || a.value.root === snapshot.root))
+        analysis = a.value;
       if (ai.status === 'fulfilled') {
-        aiState = ai.value;
+        aiState = !ai.value.root || !snapshot || ai.value.root === snapshot.root ? ai.value : null;
         aiError = '';
       } else {
         aiError =
@@ -201,7 +213,7 @@
   }
 
   async function generate() {
-    if (!canManage || generating || loading) return;
+    if (!canManage || generating || loading || publishing) return;
     generating = true;
     aiError = '';
     const requestedWorkspace = workspace;
@@ -214,7 +226,11 @@
         csrf,
         requestedWorkspace
       );
-      if (workspace === requestedWorkspace) aiState = result;
+      if (
+        workspace === requestedWorkspace &&
+        (!result.root || !snapshot || result.root === snapshot.root)
+      )
+        aiState = result;
     } catch (error) {
       if (workspace !== requestedWorkspace) return;
       aiError =
@@ -242,8 +258,76 @@
     await refresh(true);
   }
 
+  async function chooseSnapshot(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    pendingSnapshot = null;
+    publishedRoot = '';
+    snapshotImportError = '';
+    if (!file) return;
+    if (file.size > 8 * 1024 * 1024) {
+      snapshotImportError = 'Choose a snapshot smaller than 8 MB.';
+      return;
+    }
+    try {
+      const data = JSON.parse(await file.text());
+      if (input.files?.[0] !== file) return;
+      if (
+        data?.schema_version !== 1 ||
+        typeof data.root !== 'string' ||
+        !data.root.startsWith('/') ||
+        !Array.isArray(data.repositories)
+      )
+        throw new Error('Invalid snapshot');
+      pendingSnapshot = { file, root: data.root, repositories: data.repositories.length };
+    } catch {
+      if (input.files?.[0] === file)
+        snapshotImportError = 'Choose a JSON snapshot produced by the Observatory collector.';
+    }
+  }
+
+  async function publishSnapshot() {
+    if (
+      !pendingSnapshot ||
+      !authenticatedHosting ||
+      !canManage ||
+      workspace !== 'local' ||
+      publishing ||
+      loading ||
+      generating
+    )
+      return;
+    publishing = true;
+    snapshotImportError = '';
+    try {
+      const response = await fetch('/api/workspace/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+        body: pendingSnapshot.file,
+        signal: AbortSignal.timeout(30_000)
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok)
+        throw new APIError(
+          response.status,
+          result?.error?.message ??
+            'Could not publish the snapshot. Check your admin access and retry.'
+        );
+      publishedRoot = result.root;
+      pendingSnapshot = null;
+      if (workspace === 'local') await selectWorkspace();
+    } catch (error) {
+      snapshotImportError =
+        error instanceof APIError
+          ? error.message
+          : 'Could not confirm publication. Reload the dashboard before retrying.';
+    } finally {
+      publishing = false;
+    }
+  }
+
   async function refreshAction() {
-    if (!canManage) return;
+    if (!canManage || publishing) return;
     if (authenticatedHosting) {
       const result = await fetch(workspaceURL('/api/refresh', workspace), {
         method: 'POST',
@@ -387,7 +471,7 @@
       </p>
     </div>
     <div class="sidebar-footer">
-      Go <span>↔</span> Python <span>↔</span> Svelte<small>Dashboard v0.6.1</small>
+      Go <span>↔</span> Python <span>↔</span> Svelte<small>Dashboard v0.7.0</small>
     </div>
   </aside>
 
@@ -425,7 +509,7 @@
           <select
             bind:value={workspace}
             onchange={selectWorkspace}
-            disabled={loading || generating}
+            disabled={loading || generating || publishing}
           >
             {#each workspaces as item}<option value={item.id}>{item.label}</option>{/each}
           </select>
@@ -468,11 +552,54 @@
           >
         </section>
       {/if}
+      {#if authenticatedHosting && canManage && workspace === 'local'}
+        <section
+          class="panel access-notice workspace-import"
+          aria-labelledby="workspace-import-heading"
+        >
+          <h2 id="workspace-import-heading">Publish a laptop workspace</h2>
+          <p>
+            Run the collector on the machine that has your repositories. Replace the example path
+            with that machine’s repository folder.
+          </p>
+          <pre><code>./bin/observatory -root "/path/to/repos" -format json &gt; snapshot.json</code
+            ></pre>
+          <p>
+            Publishing shares the folder path, repository names, branches and change counts on the
+            public dashboard.
+          </p>
+          <label for="workspace-snapshot">Collector snapshot (JSON)</label>
+          <input
+            id="workspace-snapshot"
+            type="file"
+            accept=".json,application/json"
+            onchange={chooseSnapshot}
+            disabled={publishing}
+          />
+          {#if pendingSnapshot}
+            <p>
+              Folder <code>{pendingSnapshot.root}</code> · {pendingSnapshot.repositories} checkouts
+            </p>
+            <button
+              type="button"
+              class="refresh"
+              onclick={publishSnapshot}
+              disabled={publishing || loading || generating}
+            >
+              {publishing ? 'Publishing…' : 'Publish public snapshot'}
+            </button>
+          {/if}
+          {#if snapshotImportError}<p role="alert">{snapshotImportError}</p>{/if}
+          {#if publishedRoot}<p role="status">
+              Published workspace <code>{publishedRoot}</code>.
+            </p>{/if}
+        </section>
+      {/if}
       <section class="page-heading">
         <button
           class="refresh"
           onclick={refreshAction}
-          disabled={!canManage || loading || generating}
+          disabled={!canManage || loading || generating || publishing}
           ><span aria-hidden="true" class:spinning={loading}>↻</span>{loading
             ? 'Refreshing…'
             : 'Reload saved data'}</button
@@ -513,7 +640,7 @@
           {#if snapshot}<small
               >Showing the previous successful response from {date(snapshot.scanned_at)}.</small
             >{/if}{#if missingHistory && canManage}<code
-              >./bin/observatory -root /home/ali/repos -save</code
+              >./bin/observatory -root /path/to/repos -save</code
             >{/if}
         </div>
       {/if}
@@ -639,7 +766,7 @@
         summaryState={aiState}
         error={aiError}
         {generating}
-        disabled={!canManage || loading || !snapshot}
+        disabled={!canManage || loading || publishing || !snapshot}
         onGenerate={generate}
       />
 
@@ -760,7 +887,7 @@
         </details>
       </section>
       <footer>
-        <span>ASafariM Observatory <span class="footer-separator">/</span> Dashboard v0.6.1</span
+        <span>ASafariM Observatory <span class="footer-separator">/</span> Dashboard v0.7.0</span
         ><span
           >Saved data · {refreshed
             ? `View refreshed ${refreshed.toLocaleTimeString()}`

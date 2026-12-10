@@ -142,6 +142,7 @@ test('viewers can change workspace and read data while admin actions stay disabl
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true
   );
+  await expect(page.getByRole('region', { name: 'Publish a laptop workspace' })).toHaveCount(0);
   expect(calls).toEqual([]);
 });
 
@@ -164,6 +165,7 @@ test('anonymous visitors see the public laptop workspace read-only, without VPS'
   await expect(page.getByRole('link', { name: 'Account & sign out' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Generate summary', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Reload saved data', exact: true })).toBeDisabled();
+  await expect(page.getByRole('region', { name: 'Publish a laptop workspace' })).toHaveCount(0);
   expect(calls).toEqual([]);
 });
 
@@ -325,4 +327,45 @@ test('signed-in visitors see the dashboard while session context is still loadin
   releaseContext();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Workspace overview');
   await expect(page.getByText('Admin access', { exact: true })).toBeVisible();
+});
+
+test('admins preview and publish a snapshot for a new laptop folder', async ({ page }) => {
+  await fixtures(page);
+  const next = {
+    schema_version: 1,
+    root: '/example/other-machine',
+    scanned_at: '2026-11-08T16:00:00Z',
+    repositories: [
+      {
+        name: 'new-checkout',
+        path: '/example/other-machine/new-checkout',
+        branch: 'main',
+        detached: false,
+        changed_files: 0
+      }
+    ]
+  };
+  let published = false;
+  await page.route('**/api/workspace/import', async (route) => {
+    expect(route.request().method()).toBe('POST');
+    expect(route.request().headers()['x-csrf-token']).toBe('fixture-csrf');
+    expect(route.request().postDataJSON()).toEqual(next);
+    published = true;
+    await route.fulfill({ json: { root: next.root } });
+  });
+  await page.route('**/api/snapshot', (route) =>
+    published ? route.fulfill({ json: next }) : route.fallback()
+  );
+  await page.goto('/');
+  const panel = page.getByRole('region', { name: 'Publish a laptop workspace' });
+  await panel.getByLabel('Collector snapshot (JSON)').setInputFiles({
+    name: 'snapshot.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(next))
+  });
+  await expect(panel.getByText(next.root, { exact: true })).toBeVisible();
+  expect(published).toBe(false);
+  await panel.getByRole('button', { name: 'Publish public snapshot' }).click();
+  await expect(panel.getByRole('status')).toContainText(next.root);
+  await expect(page.getByText('new-checkout', { exact: true })).toBeVisible();
 });

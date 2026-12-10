@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -21,35 +22,52 @@ func Receive(reader io.Reader, expectedRoot, history string) (duplicate bool, er
 	if !filepath.IsAbs(expectedRoot) || filepath.Clean(expectedRoot) != expectedRoot {
 		return false, errors.New("expected root must be an absolute clean path")
 	}
+	snapshot, err := DecodeSnapshot(reader)
+	if err != nil {
+		return false, err
+	}
+	if snapshot.Root != expectedRoot {
+		return false, errors.New("snapshot workspace root does not match receiver configuration")
+	}
+	return ImportSnapshot(history, snapshot)
+}
+
+// DecodeSnapshot bounds and validates the snapshot before it can be imported.
+func DecodeSnapshot(reader io.Reader) (Snapshot, error) {
 	data, err := io.ReadAll(io.LimitReader(reader, MaxSnapshotBytes+1))
 	if err != nil || len(data) > MaxSnapshotBytes {
-		return false, errors.New("cannot read snapshot or snapshot exceeds size limit")
+		return Snapshot{}, errors.New("cannot read snapshot or snapshot exceeds size limit")
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	var snapshot Snapshot
 	if decoder.Decode(&snapshot) != nil {
-		return false, errors.New("invalid snapshot JSON")
+		return Snapshot{}, errors.New("invalid snapshot JSON")
 	}
 	var extra any
 	if decoder.Decode(&extra) != io.EOF {
-		return false, errors.New("snapshot contains trailing data")
+		return Snapshot{}, errors.New("snapshot contains trailing data")
 	}
-	if snapshot.Root != expectedRoot {
-		return false, errors.New("snapshot workspace root does not match receiver configuration")
+	if len(snapshot.Root) > 4096 || strings.ContainsRune(snapshot.Root, 0) || !filepath.IsAbs(snapshot.Root) || filepath.Clean(snapshot.Root) != snapshot.Root {
+		return Snapshot{}, errors.New("snapshot root must be an absolute clean path")
 	}
 	if err := validateSnapshot(snapshot); err != nil {
-		return false, err
+		return Snapshot{}, err
 	}
 	if snapshot.ScannedAt.After(time.Now().Add(5 * time.Minute)) {
-		return false, errors.New("snapshot time is too far in the future")
+		return Snapshot{}, errors.New("snapshot time is too far in the future")
 	}
 	snapshot.ScannedAt = snapshot.ScannedAt.UTC()
+	return snapshot, nil
+}
+
+// ImportSnapshot stores a decoded snapshot under its own workspace root.
+func ImportSnapshot(history string, snapshot Snapshot) (bool, error) {
 	canonical, err := json.Marshal(snapshot)
 	if err != nil {
 		return false, err
 	}
-	dir := workspaceHistory(history, expectedRoot)
+	dir := workspaceHistory(history, snapshot.Root)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return false, err
 	}

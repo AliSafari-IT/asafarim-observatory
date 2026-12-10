@@ -1256,3 +1256,18 @@ select:focus-visible {
 html[data-observatory-session='signed-in'] .guest-only {
   display: none;
 }
+
+.workspace-import pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.workspace-import label {
+  display: block;
+  margin-bottom: 0.4rem;
+}
+.workspace-import input {
+  max-width: 100%;
+}
+.workspace-import p {
+  overflow-wrap: anywhere;
+}
