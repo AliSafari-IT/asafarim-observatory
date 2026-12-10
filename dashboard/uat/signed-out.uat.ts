@@ -40,8 +40,8 @@ for (const colorScheme of ['dark', 'light'] as const) {
 
 test('UAT-02 the sign-in page explains Observatory and offers one way in', async ({ page }) => {
   await page.goto('/login');
-  await expect(page).toHaveTitle('Your workspace, in perspective. · Observatory');
-  await expect(page.locator('h1')).toHaveText(['Your workspace, in perspective.']);
+  await expect(page).toHaveTitle('Sign in to Observatory · Observatory');
+  await expect(page.locator('h1')).toHaveText(['Sign in to Observatory']);
   await expect(page.locator('main p').first()).toContainText('ASafariM account');
   await expect(page.locator('main p').first()).toContainText('viewer access');
   await expect(page.getByRole('link', { name: SIGN_IN })).toHaveCount(1);

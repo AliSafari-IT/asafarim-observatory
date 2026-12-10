@@ -260,7 +260,7 @@ test('the project case study loads before any workspace or authentication reques
   try {
     await page.goto('/#overview');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-      'What changed across your Git workspace?'
+      'See what changed across my Git workspace'
     );
     await expect(page.getByText('AI full-stack developer & QA engineer')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Read the summary code' })).toHaveAttribute(
@@ -299,4 +299,30 @@ test('the mobile guest case study and dashboard link work when the snapshot is u
   await expect(page.getByRole('alert')).toContainText(
     'Public observations are temporarily unavailable'
   );
+});
+
+test('signed-in visitors see the dashboard while session context is still loading', async ({
+  page
+}) => {
+  const { signedInDashboard } = await import('../../gateway/server.mjs');
+  await fixtures(page);
+  let releaseContext!: () => void;
+  const contextReady = new Promise<void>((resolve) => (releaseContext = resolve));
+  await page.route('**/auth/context', async (route) => {
+    await contextReady;
+    await route.fallback();
+  });
+  await page.route('http://127.0.0.1:5174/', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: signedInDashboard(await response.text()) });
+  });
+
+  await page.goto('/#overview', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('heading', { name: 'Workspace overview' })).toBeVisible();
+  await expect(page.getByText('See what changed across my Git workspace')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Reload saved data' })).toBeDisabled();
+
+  releaseContext();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Workspace overview');
+  await expect(page.getByText('Admin access', { exact: true })).toBeVisible();
 });

@@ -40,7 +40,7 @@ const fake = (status = 401) => ({
   },
 });
 
-async function withBackends(run) {
+async function withBackends(run, dashboard) {
   const seen = [];
   const backends = [];
   for (const [port, id] of [
@@ -49,6 +49,12 @@ async function withBackends(run) {
   ]) {
     const backend = http.createServer((req, res) => {
       seen.push({ id, url: req.url, method: req.method });
+      if (dashboard && req.url === "/") {
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        res.setHeader("Cache-Control", "public, max-age=3600");
+        res.end(dashboard);
+        return;
+      }
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify({ workspace: id }));
     });
@@ -146,7 +152,7 @@ test("anonymous visitors read the local workspace but not the VPS workspace, act
     assert.equal(health.status, 200);
     const body = await health.json();
     assert.equal(body.status, "ok");
-    assert.equal(body.gateway_version, "0.3.0");
+    assert.equal(body.gateway_version, "0.3.1");
     assert.equal(
       body.revision,
       process.env.OBSERVATORY_BUILD_REVISION ?? "unknown",
@@ -526,4 +532,36 @@ test("theme assets are served by the gateway; private pages still require sign-i
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test("only signed-in dashboard documents get a private first-paint hint", async () => {
+  const html =
+    '<!doctype html><html lang="en"><title>Observatory</title></html>';
+  await withBackends(async () => {
+    const auth = {
+      ...fake(),
+      require: async (req) => {
+        if (req.headers.cookie !== "fixture-session=active")
+          return fake().require();
+        return { view: { identityKey: { sub: "fixture" } } };
+      },
+    };
+    const { server, url } = await start(auth);
+    const headers = { host: "observatory.example.test" };
+    try {
+      const signedIn = await fetch(url + "/?workspace=vps", {
+        headers: { ...headers, cookie: "fixture-session=active" },
+      });
+      assert.equal(signedIn.status, 200);
+      assert.equal(signedIn.headers.get("cache-control"), "no-store");
+      assert.match(
+        await signedIn.text(),
+        /data-observatory-session="signed-in"/,
+      );
+      const guest = await fetch(url + "/", { headers });
+      assert.equal(await guest.text(), html);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  }, html);
 });

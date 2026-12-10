@@ -54,9 +54,10 @@
   let canReview = $state(false);
   let onboarded = $state(true);
   let signedIn = $state(false);
+  let sessionReady = $state(false);
   let activeAccount = $state(false);
   let csrf = $state('');
-  const canManage = $derived(!authenticatedHosting || accessRole === 'admin');
+  const canManage = $derived(sessionReady && (!authenticatedHosting || accessRole === 'admin'));
   async function checkSession() {
     try {
       const response = await fetch('/auth/context', { cache: 'no-store' });
@@ -65,6 +66,8 @@
         authenticatedHosting = true;
         // Anonymous visitors get the public laptop workspace only; VPS needs an active account.
         signedIn = context.authenticated !== false;
+        // The gateway's initial hint is presentation-only. The session endpoint owns UI state.
+        delete document.documentElement.dataset.observatorySession;
         activeAccount = signedIn && context.active !== false;
         accessRole = context.role ?? 'viewer';
         canReview = context.canReview === true;
@@ -93,6 +96,8 @@
         analysis = null;
         aiState = null;
       }
+    } finally {
+      sessionReady = !document.documentElement.dataset.observatorySession;
     }
   }
 
@@ -342,6 +347,7 @@
       {#if !signedIn}
         <a
           href="#workspace"
+          class="guest-only"
           class:active={activeSection === 'workspace'}
           aria-current={activeSection === 'workspace' ? 'location' : undefined}
           onclick={() => (activeSection = 'workspace')}
@@ -376,12 +382,12 @@
         {workspace === 'vps'
           ? 'Saved observations collected on the VPS.'
           : authenticatedHosting
-            ? 'Saved observations uploaded from your laptop.'
+            ? 'Saved observations uploaded from Ali Safari’s laptop.'
             : 'Signals from your code. A little more perspective.'}
       </p>
     </div>
     <div class="sidebar-footer">
-      Go <span>↔</span> Python <span>↔</span> Svelte<small>Dashboard v0.6.0</small>
+      Go <span>↔</span> Python <span>↔</span> Svelte<small>Dashboard v0.6.1</small>
     </div>
   </aside>
 
@@ -399,7 +405,7 @@
       <ThemeToggle />
     </header>
     <div class="content" id="overview">
-      {#if !signedIn}<ProjectOverview />{/if}
+      {#if !signedIn}<div class="guest-only"><ProjectOverview /></div>{/if}
       <header id="workspace" aria-labelledby="workspace-title" tabindex="-1">
         <svelte:element this={signedIn ? 'h1' : 'h2'} class="workspace-title" id="workspace-title">
           Workspace overview
@@ -409,7 +415,7 @@
             Browse repository status, compare saved scans or
             <a href="#ai-summary">inspect the AI summary</a>.
           {:else}
-            Browse repository status and compare saved scans.
+            Browse repository status and compare saved scans from Ali Safari’s hosted workspaces.
           {/if}
         </p>
       </header>
@@ -533,7 +539,7 @@
       <section class="stats" aria-label="Latest saved snapshot totals">
         <div class="stat">
           <span>Repositories</span><strong>{snapshot ? repositories.length : '—'}</strong><small
-            >Checkouts in your workspace</small
+            >Checkouts in this workspace</small
           ><span class="stat-icon" aria-hidden="true">⌘</span>
         </div>
         <div class="stat">
@@ -754,7 +760,7 @@
         </details>
       </section>
       <footer>
-        <span>ASafariM Observatory <span class="footer-separator">/</span> Dashboard v0.6.0</span
+        <span>ASafariM Observatory <span class="footer-separator">/</span> Dashboard v0.6.1</span
         ><span
           >Saved data · {refreshed
             ? `View refreshed ${refreshed.toLocaleTimeString()}`

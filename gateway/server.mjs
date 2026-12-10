@@ -21,6 +21,13 @@ const escape = (value) =>
       ],
   );
 
+export function signedInDashboard(html) {
+  return html.replace(
+    '<html lang="en">',
+    '<html lang="en" data-observatory-session="signed-in">',
+  );
+}
+
 export function createGateway({
   auth,
   origin,
@@ -50,8 +57,8 @@ export function createGateway({
         200,
         JSON.stringify({
           status: "ok",
-          version: "0.3.0",
-          gateway_version: "0.3.0",
+          version: "0.3.1",
+          gateway_version: "0.3.1",
           revision: process.env.OBSERVATORY_BUILD_REVISION ?? "unknown",
         }),
         "application/json",
@@ -89,8 +96,8 @@ export function createGateway({
           res,
           200,
           page(
-            "Your workspace, in perspective.",
-            `<p>The laptop workspace is public: <a href="/">open the dashboard</a> without an account. Sign in with an active ASafariM account to also view the VPS workspace. Every active account has viewer access. Admin tools require approval.</p><a href="${escape(auth.startUrl({ returnTo: "/" }))}">Sign in with ASafariM</a>`,
+            "Sign in to Observatory",
+            `<p>Ali Safari’s laptop workspace is public: <a href="/">open the dashboard</a> without an account. Sign in with an active ASafariM account to also view the VPS workspace. Every active account has viewer access. Admin tools require approval.</p><a href="${escape(auth.startUrl({ returnTo: "/" }))}">Sign in with ASafariM</a>`,
           ),
         );
       }
@@ -311,7 +318,20 @@ export function createGateway({
         if (pathname !== "/api/summary")
           throw new AccessError(404, "Action not found.");
       }
+      const signedInHome =
+        Boolean(session) && pathname === "/" && req.method === "GET";
       const headers = { ...req.headers, host: target.host };
+      if (signedInHome) {
+        // Always start from the full, uncompressed document before adding the first-paint hint.
+        for (const name of [
+          "accept-encoding",
+          "if-modified-since",
+          "if-none-match",
+          "range",
+          "if-range",
+        ])
+          delete headers[name];
+      }
       for (const name of [
         "cookie",
         "authorization",
@@ -331,6 +351,25 @@ export function createGateway({
           timeout: 70000,
         },
         (response) => {
+          if (
+            signedInHome &&
+            response.statusCode === 200 &&
+            response.headers["content-type"]?.startsWith("text/html")
+          ) {
+            let html = "";
+            response.setEncoding("utf8");
+            response.on("data", (chunk) => {
+              html += chunk;
+              if (html.length > 1024 * 1024)
+                response.destroy(new Error("Dashboard document too large"));
+            });
+            response.on("error", () => {
+              if (!res.headersSent)
+                send(res, 502, "Dashboard unavailable.", "text/plain");
+            });
+            response.on("end", () => send(res, 200, signedInDashboard(html)));
+            return;
+          }
           const safe = { ...response.headers };
           delete safe["set-cookie"];
           delete safe.connection;
@@ -522,7 +561,7 @@ async function main() {
   }
   server.listen(8080, "0.0.0.0", () =>
     console.log(
-      "Observatory authenticated gateway 0.3.0 listening on port 8080",
+      "Observatory authenticated gateway 0.3.1 listening on port 8080",
     ),
   );
   const stop = () => {

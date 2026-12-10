@@ -1252,3 +1252,7 @@ select:focus-visible {
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
+
+html[data-observatory-session='signed-in'] .guest-only {
+  display: none;
+}
