@@ -32,7 +32,6 @@
 <section class="panel ai-panel" id="ai-summary" aria-labelledby="ai-heading" tabindex="-1">
   <div class="panel-heading">
     <div>
-      <span class="eyebrow">A LITTLE MORE PERSPECTIVE</span>
       <h2 id="ai-heading">AI workspace summary</h2>
     </div>
     <button
@@ -115,14 +114,14 @@
     scroll-margin-top: 20px;
     margin-bottom: 24px;
     padding-bottom: 22px;
-    border-color: #415247;
+    border-color: var(--border);
   }
   .ai-disclosure,
   .ai-setup,
   .ai-empty {
     margin: 16px 23px 0;
     color: var(--muted);
-    font-size: 11px;
+    font-size: 0.9375rem;
     line-height: 1.8;
   }
   .ai-setup code {
@@ -132,12 +131,12 @@
     margin: 22px 23px 0;
   }
   h3 {
-    font-size: 18px;
-    font-weight: 500;
+    font-size: 1.25rem;
+    font-weight: 700;
     margin: 0 0 10px;
   }
   .ai-meta {
-    font-size: 10px;
+    font-size: 0.875rem;
     color: var(--muted);
     margin: 10px 0 0;
   }
@@ -148,7 +147,7 @@
   .ai-findings li {
     padding-left: 4px;
     margin: 16px 0;
-    font-size: 13px;
+    font-size: 1rem;
   }
   .evidence-links {
     display: flex;
@@ -157,11 +156,11 @@
     margin-top: 9px;
   }
   .evidence-links a {
-    border: 1px solid #3d5249;
+    border: 1px solid var(--border);
     color: var(--mint);
     border-radius: 4px;
-    padding: 3px 7px;
-    font-size: 10px;
+    padding: 7px 10px;
+    font-size: 0.875rem;
   }
   details {
     margin: 0;
@@ -173,15 +172,15 @@
   }
   .ai-evidence div {
     scroll-margin-top: 20px;
-    border-left: 2px solid #3d5249;
+    border-left: 2px solid var(--mint);
     padding-left: 12px;
   }
   .ai-evidence strong {
-    font-size: 11px;
+    font-size: 0.9375rem;
     color: var(--mint);
   }
   .ai-evidence p {
-    font-size: 10px;
+    font-size: 0.875rem;
     margin-top: 6px;
   }
   @media (max-width: 620px) {

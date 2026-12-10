@@ -361,8 +361,18 @@
       }
     };
     fromHash();
-    window.addEventListener('hashchange', fromHash);
-    window.addEventListener('popstate', fromHash);
+    let navigationFrame = 0;
+    const restoreSection = () => {
+      cancelAnimationFrame(navigationFrame);
+      navigationFrame = requestAnimationFrame(() => {
+        const section = location.hash.slice(1);
+        if (Object.hasOwn(sectionNames, section))
+          document.getElementById(section)?.scrollIntoView({ block: 'start', behavior: 'instant' });
+        fromHash();
+      });
+    };
+    window.addEventListener('hashchange', restoreSection);
+    window.addEventListener('popstate', restoreSection);
     let frame = 0;
     const trackScroll = () => {
       if (frame) return;
@@ -390,10 +400,11 @@
     document.addEventListener('visibilitychange', foreground);
     return () => {
       clearInterval(poll);
-      window.removeEventListener('hashchange', fromHash);
-      window.removeEventListener('popstate', fromHash);
+      window.removeEventListener('hashchange', restoreSection);
+      window.removeEventListener('popstate', restoreSection);
       window.removeEventListener('scroll', trackScroll);
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(navigationFrame);
       document.removeEventListener('visibilitychange', foreground);
       controller?.abort();
       summaryController?.abort();
@@ -471,7 +482,7 @@
       </p>
     </div>
     <div class="sidebar-footer">
-      Go <span>↔</span> Python <span>↔</span> Svelte<small>Dashboard v0.7.1</small>
+      Go <span>↔</span> Python <span>↔</span> Svelte<small>Dashboard v0.8.0</small>
     </div>
   </aside>
 
@@ -490,18 +501,56 @@
     </header>
     <div class="content" id="overview">
       {#if !signedIn}<div class="guest-only"><ProjectOverview /></div>{/if}
-      <header id="workspace" aria-labelledby="workspace-title" tabindex="-1">
-        <svelte:element this={signedIn ? 'h1' : 'h2'} class="workspace-title" id="workspace-title">
-          Workspace overview
-        </svelte:element>
-        <p class="workspace-description">
-          {#if !signedIn}
-            Browse repository status, compare saved scans or
-            <a href="#ai-summary">inspect the AI summary</a>.
-          {:else}
-            Browse repository status and compare saved scans from Ali Safari’s hosted workspaces.
-          {/if}
-        </p>
+      <header class="workspace-hero" id="workspace" aria-labelledby="workspace-title" tabindex="-1">
+        <div class="workspace-intro">
+          <div class="workspace-kicker"><span class="tiny-dot"></span>{workspaceLabel}</div>
+          <svelte:element
+            this={signedIn ? 'h1' : 'h2'}
+            class="workspace-title"
+            id="workspace-title"
+          >
+            Workspace overview
+          </svelte:element>
+          <p>Inspect repository status and compare saved Git scans.</p>
+          <div class="workspace-actions">
+            <a class="workspace-primary" href="#repositories"
+              >Browse repositories <span aria-hidden="true">↓</span></a
+            >
+            <a class="workspace-secondary" href="#ai-summary"
+              >AI summary <span aria-hidden="true">↗</span></a
+            >
+          </div>
+          <div class="workspace-scan">
+            <span>Last saved scan</span>
+            <strong
+              >{snapshot
+                ? date(snapshot.scanned_at)
+                : loading
+                  ? 'Loading…'
+                  : 'Not available'}</strong
+            >
+          </div>
+        </div>
+        <div class="workspace-composition">
+          <div
+            class="ring"
+            style:background={ring}
+            role="img"
+            aria-label={snapshot
+              ? `${clean} clean, ${changed} uncommitted, ${unavailable} unavailable repositories`
+              : 'No repository counts available'}
+          >
+            <div>
+              <strong>{snapshot ? repositories.length : '—'}</strong>
+              <small>checkouts</small>
+            </div>
+          </div>
+          <div class="workspace-key" aria-hidden="true">
+            <span><i class="mint-bg"></i>Clean</span>
+            <span><i class="amber-bg"></i>Uncommitted</span>
+            <span><i class="rose-bg"></i>Unavailable</span>
+          </div>
+        </div>
       </header>
       {#if workspaces.length > 1}
         <label class="workspace-select"
@@ -516,12 +565,9 @@
         </label>
       {/if}
       {#if authenticatedHosting && !signedIn}
-        <section class="panel access-notice" aria-label="Your workspace access">
+        <section class="panel access-status" aria-label="Your workspace access">
           <strong>Public view</strong>
-          <p>
-            You can browse all public observations and saved summaries. An active ASafariM account
-            also gives you access to the VPS workspace.
-          </p>
+          <p>Read-only access to the saved laptop workspace.</p>
           <a href="/login">Sign in</a>
         </section>
       {:else if authenticatedHosting && !activeAccount}
@@ -598,7 +644,8 @@
             </p>{/if}
         </section>
       {/if}
-      <section class="page-heading">
+      <div class="workspace-controls">
+        {#if snapshot}<code title={snapshot.root}>{snapshot.root}</code>{/if}
         <button
           class="refresh"
           onclick={refreshAction}
@@ -607,23 +654,7 @@
             ? 'Refreshing…'
             : 'Reload saved data'}</button
         >
-      </section>
-      <div class="snapshot-strip">
-        <span class="tiny-dot"></span><span
-          >{workspace === 'vps'
-            ? 'Latest VPS scan'
-            : authenticatedHosting
-              ? 'Latest uploaded scan'
-              : 'Latest saved scan'} <strong>{date(snapshot?.scanned_at)}</strong></span
-        ><code title={snapshot?.root}>{snapshot?.root ?? 'Waiting for workspace data'}</code>
       </div>
-      <p class="freshness-hint">
-        {workspace === 'vps'
-          ? 'VPS observations are collected every five minutes. Reload saved data to read the latest scan.'
-          : authenticatedHosting
-            ? 'New repositories appear after a fresh laptop scan and upload.'
-            : 'Reloading reads saved observations. Collect a new scan to include new repositories.'}
-      </p>
       <div class="sr-only" role="status" aria-live="polite">
         {loading ? 'Loading workspace data' : `Showing ${visible.length} repositories`}
       </div>
@@ -648,24 +679,6 @@
         </div>
       {/if}
 
-      <section class="panel access-notice" aria-labelledby="attention-heading">
-        <h2 id="attention-heading">Needs attention</h2>
-        <p>
-          Based on the saved scan from {date(snapshot?.scanned_at)}. Reloading reads saved data; it
-          does not scan this machine.
-        </p>
-        {#if attention.length}
-          <ul>
-            {#each attention as item}<li>{item}</li>{/each}
-          </ul>
-          <p>
-            {workspace === 'vps'
-              ? 'Check the VPS collection schedule and upload service.'
-              : 'Run the local collector with -save and upload the resulting snapshot using observatory-upload.'}
-          </p>
-        {:else}<p>No issues detected in the latest saved scan.</p>{/if}
-      </section>
-
       <section class="stats" aria-label="Latest saved snapshot totals">
         <div class="stat">
           <span>Repositories</span><strong>{snapshot ? repositories.length : '—'}</strong><small
@@ -689,12 +702,151 @@
         </div>
       </section>
 
-      <div class="insights-grid">
+      <section class="panel repository-panel" id="repositories">
+        <div class="panel-heading">
+          <div>
+            <h2>Repositories <span class="count">{snapshot ? repositories.length : '—'}</span></h2>
+            <p class="directory-description">
+              Open projects on GitHub or inspect their saved branches and working-tree status.
+            </p>
+          </div>
+          <label class="search"
+            ><span aria-hidden="true">⌕</span><input
+              type="search"
+              bind:value={search}
+              placeholder="Search name or branch…"
+              aria-label="Search repositories by name or branch"
+            /></label
+          >
+        </div>
+        <div class="filters" aria-label="Filter repositories">
+          {#each [['all', 'All repositories'], ['changed', 'Uncommitted'], ['clean', 'Clean'], ['unavailable', 'Unavailable']] as [value, label]}<button
+              class:active={filter === value}
+              aria-pressed={filter === value}
+              onclick={() => (filter = value)}>{label}</button
+            >{/each}<span>{visible.length} shown</span>
+        </div>
+        <div class="table-wrap">
+          <!-- svelte-ignore a11y_no_redundant_roles (Preserve table semantics when CSS presents the rows as mobile cards.) -->
+          <table role="table" aria-label="Repository status">
+            <thead
+              ><tr
+                ><th role="columnheader" scope="col">Repository</th><th
+                  role="columnheader"
+                  scope="col">Branch</th
+                ><th role="columnheader" scope="col">Changed files</th><th
+                  role="columnheader"
+                  scope="col">Status</th
+                ><th role="columnheader" scope="col">History</th></tr
+              ></thead
+            >
+            <!-- svelte-ignore a11y_no_redundant_roles (Mobile rows use grid.) -->
+            <tbody role="rowgroup">
+              {#each groups as group}
+                {#if group.length > 1}
+                  <!-- svelte-ignore a11y_no_redundant_roles (Mobile rows use grid.) -->
+                  <tr role="row" class="worktree-group"
+                    ><th role="rowheader" colspan="5" scope="rowgroup"
+                      >Related worktrees: {group[0].name} and {group.length - 1} more</th
+                    ></tr
+                  >{/if}
+                {#each group as repo}
+                  {@const github = repo.github_url?.match(
+                    /^https:\/\/github\.com\/([A-Za-z0-9-]+\/[A-Za-z0-9._-]+)$/
+                  )}
+                  <!-- svelte-ignore a11y_no_redundant_roles (Mobile rows use grid.) -->
+                  <tr role="row" class="repository-row"
+                    ><td role="cell" class="repository-identity"
+                      ><button
+                        class="repo-button"
+                        aria-expanded={expanded === repo.name}
+                        onclick={() => (expanded = expanded === repo.name ? null : repo.name)}
+                        ><span class="repo-icon" aria-hidden="true">⌘</span><span>{repo.name}</span
+                        ><span class="expand-icon" aria-hidden="true"
+                          >{expanded === repo.name ? '−' : '+'}</span
+                        ></button
+                      >
+                      {#if github}
+                        <a
+                          class="repo-github"
+                          href={github[0]}
+                          aria-label={`GitHub repository ${github[1]}`}
+                        >
+                          {github[1]} <span aria-hidden="true">↗</span>
+                        </a>
+                      {/if}
+                    </td><td role="cell" class="branch-cell"
+                      ><span class="mobile-label" aria-hidden="true">Branch</span><span
+                        class="branch"
+                        title={repo.branch}>{repo.branch || 'Unknown'}</span
+                      ></td
+                    ><td role="cell" class="changes-cell"
+                      ><span class="mobile-label" aria-hidden="true">Changed files</span><span
+                        class:amber={!repo.error && repo.changed_files > 0}
+                        class="file-count">{repo.error ? '?' : repo.changed_files}</span
+                      ></td
+                    ><td role="cell" class="status-cell"
+                      ><span
+                        class="status-pill"
+                        class:dirty={!repo.error && repo.changed_files > 0}
+                        class:failed={Boolean(repo.error)}
+                        ><span class="tiny-dot"></span>{statusOf(repo)}</span
+                      ></td
+                    ><td role="cell" class="history-cell"
+                      ><span class="mobile-label" aria-hidden="true">History</span
+                      >{#if summaries.has(repo.name)}{summaries.get(repo.name)?.observations} observations{:else}—{/if}</td
+                    ></tr
+                  >
+                  {#if expanded === repo.name}
+                    <!-- svelte-ignore a11y_no_redundant_roles (Mobile rows use grid.) -->
+                    <tr role="row" class="detail-row"
+                      ><td role="cell" colspan="5"
+                        ><div>
+                          <code>{repo.path}</code>{#if repo.error}<p class="inline-error">
+                              {repo.error}
+                            </p>{/if}{#if summaries.get(repo.name)}{@const summary = summaries.get(
+                              repo.name
+                            )!}
+                            <p>
+                              Observed branch switches: <strong
+                                >{summary.observed_branch_switches}</strong
+                              ><span>·</span> Failed observations:
+                              <strong>{summary.failed_observations}</strong><span>·</span> Peak
+                              changed files: <strong>{summary.peak_changed_files ?? '?'}</strong>
+                            </p>{/if}
+                        </div></td
+                      ></tr
+                    >{/if}
+                {/each}
+              {/each}
+            </tbody>
+          </table>
+          {#if !visible.length}<div class="empty-table">
+              {loading
+                ? 'Loading repositories…'
+                : !snapshot
+                  ? 'Save a snapshot and connect the API to see your repositories.'
+                  : repositories.length
+                    ? 'No repositories match these filters.'
+                    : 'No repositories were found in the saved snapshot.'}
+            </div>{/if}
+        </div>
+      </section>
+
+      <section class="panel access-notice attention-panel" aria-labelledby="attention-heading">
+        <h2 id="attention-heading">Needs attention</h2>
+        {#if attention.length}
+          <ul>
+            {#each attention as item}<li>{item}</li>{/each}
+          </ul>
+        {:else}<p>No issues detected in the latest saved scan.</p>{/if}
+      </section>
+
+      <div class="workspace-insights">
         <section class="panel signals">
           <div class="panel-heading">
             <div>
-              <span class="eyebrow">OBSERVED HISTORY</span>
-              <h2>Where things are moving</h2>
+              <h2>Changes between scans</h2>
             </div>
             <span class="label">File-count changes</span>
           </div>
@@ -733,156 +885,14 @@
             Changes between saved observations. Equal file counts can still contain different edits.
           </p>
         </section>
-        <section class="panel distribution">
-          <div class="panel-heading">
-            <div>
-              <span class="eyebrow">LATEST SAVED SNAPSHOT</span>
-              <h2>Workspace balance</h2>
-            </div>
-          </div>
-          <div class="balance">
-            <div
-              class="ring"
-              style:background={ring}
-              role="img"
-              aria-label={`${clean} clean, ${changed} uncommitted, ${unavailable} unavailable repositories`}
-            >
-              <div>
-                <strong>{snapshot ? repositories.length : '—'}</strong><small>repositories</small>
-              </div>
-            </div>
-            <div class="legend">
-              <span><i class="mint-bg"></i>Clean<strong>{snapshot ? clean : '—'}</strong></span
-              ><span
-                ><i class="amber-bg"></i>Uncommitted<strong>{snapshot ? changed : '—'}</strong
-                ></span
-              ><span
-                ><i class="rose-bg"></i>Unavailable<strong>{snapshot ? unavailable : '—'}</strong
-                ></span
-              >
-            </div>
-          </div>
-        </section>
+        <SummaryPanel
+          summaryState={aiState}
+          error={aiError}
+          {generating}
+          disabled={!canManage || loading || publishing || !snapshot}
+          onGenerate={generate}
+        />
       </div>
-
-      <SummaryPanel
-        summaryState={aiState}
-        error={aiError}
-        {generating}
-        disabled={!canManage || loading || publishing || !snapshot}
-        onGenerate={generate}
-      />
-
-      <section class="panel repository-panel" id="repositories">
-        <div class="panel-heading">
-          <div>
-            <span class="eyebrow">YOUR CHECKOUTS</span>
-            <h2>Repositories <span class="count">{snapshot ? repositories.length : '—'}</span></h2>
-          </div>
-          <label class="search"
-            ><span aria-hidden="true">⌕</span><input
-              type="search"
-              bind:value={search}
-              placeholder="Search name or branch…"
-              aria-label="Search repositories by name or branch"
-            /></label
-          >
-        </div>
-        <div class="filters" aria-label="Filter repositories">
-          {#each [['all', 'All repositories'], ['changed', 'Uncommitted'], ['clean', 'Clean'], ['unavailable', 'Unavailable']] as [value, label]}<button
-              class:active={filter === value}
-              aria-pressed={filter === value}
-              onclick={() => (filter = value)}>{label}</button
-            >{/each}<span>{visible.length} shown</span>
-        </div>
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to focus the horizontal table scroll region.) -->
-        <div class="table-wrap" role="region" aria-label="Repository status table" tabindex="0">
-          <table>
-            <thead
-              ><tr
-                ><th>REPOSITORY</th><th>BRANCH</th><th>CHANGED FILES</th><th>STATUS</th><th
-                  >HISTORY</th
-                ></tr
-              ></thead
-            ><tbody>
-              {#each groups as group}
-                {#if group.length > 1}<tr
-                    ><th colspan="5" scope="rowgroup"
-                      >Related worktrees: {group[0].name} and {group.length - 1} more</th
-                    ></tr
-                  >{/if}
-                {#each group as repo}
-                  {@const github = repo.github_url?.match(
-                    /^https:\/\/github\.com\/([A-Za-z0-9-]+\/[A-Za-z0-9._-]+)$/
-                  )}
-                  <tr
-                    ><td
-                      ><button
-                        class="repo-button"
-                        aria-expanded={expanded === repo.name}
-                        onclick={() => (expanded = expanded === repo.name ? null : repo.name)}
-                        ><span class="repo-icon" aria-hidden="true">⌘</span><span>{repo.name}</span
-                        ><span class="expand-icon" aria-hidden="true"
-                          >{expanded === repo.name ? '−' : '+'}</span
-                        ></button
-                      >
-                      {#if github}
-                        <a
-                          class="repo-github"
-                          href={github[0]}
-                          aria-label={`GitHub repository ${github[1]}`}
-                        >
-                          {github[1]} <span aria-hidden="true">↗</span>
-                        </a>
-                      {/if}
-                    </td><td><span class="branch">{repo.branch || 'Unknown'}</span></td><td
-                      ><span class:amber={!repo.error && repo.changed_files > 0} class="file-count"
-                        >{repo.error ? '?' : repo.changed_files}</span
-                      ></td
-                    ><td
-                      ><span
-                        class="status-pill"
-                        class:dirty={!repo.error && repo.changed_files > 0}
-                        class:failed={Boolean(repo.error)}
-                        ><span class="tiny-dot"></span>{statusOf(repo)}</span
-                      ></td
-                    ><td class="history-cell"
-                      >{#if summaries.has(repo.name)}{summaries.get(repo.name)?.observations} observations{:else}—{/if}</td
-                    ></tr
-                  >
-                  {#if expanded === repo.name}<tr class="detail-row"
-                      ><td colspan="5"
-                        ><div>
-                          <code>{repo.path}</code>{#if repo.error}<p class="inline-error">
-                              {repo.error}
-                            </p>{/if}{#if summaries.get(repo.name)}{@const summary = summaries.get(
-                              repo.name
-                            )!}
-                            <p>
-                              Observed branch switches: <strong
-                                >{summary.observed_branch_switches}</strong
-                              ><span>·</span> Failed observations:
-                              <strong>{summary.failed_observations}</strong><span>·</span> Peak
-                              changed files: <strong>{summary.peak_changed_files ?? '?'}</strong>
-                            </p>{/if}
-                        </div></td
-                      ></tr
-                    >{/if}
-                {/each}
-              {/each}
-            </tbody>
-          </table>
-          {#if !visible.length}<div class="empty-table">
-              {loading
-                ? 'Loading repositories…'
-                : !snapshot
-                  ? 'Save a snapshot and connect the API to see your repositories.'
-                  : repositories.length
-                    ? 'No repositories match these filters.'
-                    : 'No repositories were found in the saved snapshot.'}
-            </div>{/if}
-        </div>
-      </section>
 
       <section class="panel history-panel" id="history">
         <div class="panel-heading">
@@ -902,7 +912,7 @@
         </details>
       </section>
       <footer>
-        <span>ASafariM Observatory <span class="footer-separator">/</span> Dashboard v0.7.1</span
+        <span>ASafariM Observatory <span class="footer-separator">/</span> Dashboard v0.8.0</span
         ><span
           >Saved data · {refreshed
             ? `View refreshed ${refreshed.toLocaleTimeString()}`
