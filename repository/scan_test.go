@@ -39,6 +39,7 @@ func TestScanRealCheckouts(t *testing.T) {
 	root := t.TempDir()
 	newRepo(t, root, "empty")
 	active := newRepo(t, root, "active")
+	testGit(t, active, "remote", "add", "origin", "git@github.com:example/project.git")
 	writeFile(t, filepath.Join(active, "tracked"), "original")
 	writeFile(t, filepath.Join(active, ".gitignore"), "ignored\n")
 	testGit(t, active, "add", ".")
@@ -72,10 +73,16 @@ func TestScanRealCheckouts(t *testing.T) {
 		groups[repo.Name] = repo.WorktreeGroup
 		switch repo.Name {
 		case "active":
+			if repo.GitHubURL != "https://github.com/example/project" {
+				t.Errorf("unexpected GitHub URL: %q", repo.GitHubURL)
+			}
 			if repo.Branch != "main" || repo.ChangedFiles != 2 || repo.Error != "" {
 				t.Errorf("rename and newline filename: %+v", repo)
 			}
 		case "empty":
+			if repo.GitHubURL != "" {
+				t.Errorf("checkout without origin has a GitHub URL: %q", repo.GitHubURL)
+			}
 			if repo.Branch != "main" || repo.ChangedFiles != 0 || repo.Error != "" {
 				t.Errorf("empty repository: %+v", repo)
 			}

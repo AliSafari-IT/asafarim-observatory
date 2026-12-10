@@ -471,7 +471,7 @@
       </p>
     </div>
     <div class="sidebar-footer">
-      Go <span>↔</span> Python <span>↔</span> Svelte<small>Dashboard v0.7.0</small>
+      Go <span>↔</span> Python <span>↔</span> Svelte<small>Dashboard v0.7.1</small>
     </div>
   </aside>
 
@@ -565,8 +565,11 @@
           <pre><code>./bin/observatory -root "/path/to/repos" -format json &gt; snapshot.json</code
             ></pre>
           <p>
-            Publishing shares the folder path, repository names, branches and change counts on the
-            public dashboard.
+            For a GitHub SSH alias, add <code>-github-ssh-aliases YOUR_ALIAS</code> to the collector command.
+          </p>
+          <p>
+            Publishing shares the folder path, repository names, GitHub links, branches and change
+            counts on the public dashboard.
           </p>
           <label for="workspace-snapshot">Collector snapshot (JSON)</label>
           <input
@@ -809,6 +812,9 @@
                     ></tr
                   >{/if}
                 {#each group as repo}
+                  {@const github = repo.github_url?.match(
+                    /^https:\/\/github\.com\/([A-Za-z0-9-]+\/[A-Za-z0-9._-]+)$/
+                  )}
                   <tr
                     ><td
                       ><button
@@ -819,8 +825,17 @@
                         ><span class="expand-icon" aria-hidden="true"
                           >{expanded === repo.name ? '−' : '+'}</span
                         ></button
-                      ></td
-                    ><td><span class="branch">{repo.branch || 'Unknown'}</span></td><td
+                      >
+                      {#if github}
+                        <a
+                          class="repo-github"
+                          href={github[0]}
+                          aria-label={`GitHub repository ${github[1]}`}
+                        >
+                          {github[1]} <span aria-hidden="true">↗</span>
+                        </a>
+                      {/if}
+                    </td><td><span class="branch">{repo.branch || 'Unknown'}</span></td><td
                       ><span class:amber={!repo.error && repo.changed_files > 0} class="file-count"
                         >{repo.error ? '?' : repo.changed_files}</span
                       ></td
@@ -887,7 +902,7 @@
         </details>
       </section>
       <footer>
-        <span>ASafariM Observatory <span class="footer-separator">/</span> Dashboard v0.7.0</span
+        <span>ASafariM Observatory <span class="footer-separator">/</span> Dashboard v0.7.1</span
         ><span
           >Saved data · {refreshed
             ? `View refreshed ${refreshed.toLocaleTimeString()}`

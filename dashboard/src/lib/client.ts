@@ -6,6 +6,7 @@ export interface Repository {
   changed_files: number;
   error?: string;
   worktree_group?: string;
+  github_url?: string;
 }
 
 export interface Snapshot {

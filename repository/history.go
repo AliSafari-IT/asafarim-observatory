@@ -100,6 +100,9 @@ func validateSnapshot(snapshot Snapshot) error {
 		if repo.Name == "" || repo.Name == "." || repo.Name == ".." || filepath.Base(repo.Name) != repo.Name || seen[repo.Name] || repo.ChangedFiles < 0 || repo.Path != filepath.Join(snapshot.Root, repo.Name) || (repo.Error == "" && repo.Branch == "") {
 			return errors.New("invalid or duplicate repository in snapshot")
 		}
+		if repo.GitHubURL != "" && !validGitHubURL(repo.GitHubURL) {
+			return errors.New("invalid GitHub repository URL")
+		}
 		if repo.WorktreeGroup != "" {
 			decoded, err := hex.DecodeString(repo.WorktreeGroup)
 			if err != nil || len(decoded) != sha256.Size || strings.ToLower(repo.WorktreeGroup) != repo.WorktreeGroup {

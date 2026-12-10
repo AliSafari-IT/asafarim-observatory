@@ -34,12 +34,13 @@ type Repository struct {
 	ChangedFiles  int    `json:"changed_files"`
 	Error         string `json:"error,omitempty"`
 	WorktreeGroup string `json:"worktree_group,omitempty"`
+	GitHubURL     string `json:"github_url,omitempty"`
 }
 
 // Scan inspects only direct children with a .git directory or worktree file.
 // Each repository has its own timeout; a failed checkout remains in the result
 // so callers can distinguish an incomplete scan from a clean workspace.
-func Scan(ctx context.Context, root string, timeout time.Duration) (Snapshot, error) {
+func Scan(ctx context.Context, root string, timeout time.Duration, githubAliases ...string) (Snapshot, error) {
 	if timeout <= 0 {
 		return Snapshot{}, errors.New("repository timeout must be positive")
 	}
@@ -70,14 +71,14 @@ func Scan(ctx context.Context, root string, timeout time.Duration) (Snapshot, er
 			continue
 		}
 		repoCtx, cancel := context.WithTimeout(ctx, timeout)
-		repo := inspect(repoCtx, path, entry.Name())
+		repo := inspect(repoCtx, path, entry.Name(), githubAliases)
 		cancel()
 		snapshot.Repositories = append(snapshot.Repositories, repo)
 	}
 	return snapshot, ctx.Err()
 }
 
-func inspect(ctx context.Context, path, name string) Repository {
+func inspect(ctx context.Context, path, name string, githubAliases []string) Repository {
 	repo := Repository{Name: name, Path: path}
 	branch, err := git(ctx, path, "symbolic-ref", "--quiet", "--short", "HEAD")
 	if err != nil {
@@ -100,6 +101,9 @@ func inspect(ctx context.Context, path, name string) Repository {
 		if resolved, err := filepath.EvalSymlinks(commonPath); err == nil {
 			repo.WorktreeGroup = fmt.Sprintf("%x", sha256.Sum256([]byte(resolved)))
 		}
+	}
+	if remote, err := git(ctx, path, "remote", "get-url", "origin"); err == nil {
+		repo.GitHubURL = githubRepositoryURL(string(remote), githubAliases...)
 	}
 	status, err := git(ctx, path, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=none")
 	if err != nil {
