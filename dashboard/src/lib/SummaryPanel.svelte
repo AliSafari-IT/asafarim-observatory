@@ -29,7 +29,7 @@
   }
 </script>
 
-<section class="panel ai-panel" aria-labelledby="ai-heading">
+<section class="panel ai-panel" id="ai-summary" aria-labelledby="ai-heading" tabindex="-1">
   <div class="panel-heading">
     <div>
       <span class="eyebrow">A LITTLE MORE PERSPECTIVE</span>
@@ -112,6 +112,7 @@
 
 <style>
   .ai-panel {
+    scroll-margin-top: 20px;
     margin-bottom: 24px;
     padding-bottom: 22px;
     border-color: #415247;

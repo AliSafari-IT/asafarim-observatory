@@ -252,3 +252,51 @@ test('stale observations and linked worktrees are clearly identified', async ({ 
   await expect(attention.getByText(/uncommitted changes at the last scan/i)).toBeVisible();
   await expect(page.getByRole('row', { name: /Related worktrees: local-repo-1/ })).toBeVisible();
 });
+
+test('the project case study loads before any workspace or authentication requests', async ({
+  browser
+}) => {
+  const page = await browser.newPage({ javaScriptEnabled: false });
+  try {
+    await page.goto('/#overview');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'What changed across your Git workspace?'
+    );
+    await expect(page.getByText('AI full-stack developer & QA engineer')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Read the summary code' })).toHaveAttribute(
+      'href',
+      /\/analysis\/observatory_analysis\/ai_summary\.py$/
+    );
+    await expect(page.getByRole('link', { name: 'Read the CI workflow' })).toHaveAttribute(
+      'href',
+      /\/\.github\/workflows\/ci\.yml$/
+    );
+    await page.getByRole('link', { name: 'Explore the dashboard' }).click();
+    await expect(page).toHaveURL(/#workspace$/);
+    await expect(page.getByRole('heading', { name: 'Workspace overview' })).toBeInViewport();
+    await page.getByRole('link', { name: 'inspect the AI summary' }).click();
+    await expect(page.getByRole('heading', { name: 'AI workspace summary' })).toBeInViewport();
+  } finally {
+    await page.close();
+  }
+});
+
+test('the mobile guest case study and dashboard link work when the snapshot is unavailable', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await fixtures(page, 'anonymous', {
+    authenticated: false,
+    workspaces: [{ id: 'local', label: 'Laptop workspace' }]
+  });
+  await page.route('**/api/snapshot*', (route) => route.fulfill({ status: 503 }));
+  await page.goto('/#overview');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.getByRole('link', { name: 'Explore the dashboard' }).click();
+  await expect(page).toHaveURL(/#workspace$/);
+  await expect(page.getByRole('heading', { name: 'Workspace overview' })).toBeInViewport();
+  await expect(page.getByRole('alert')).toContainText(
+    'Public observations are temporarily unavailable'
+  );
+});
