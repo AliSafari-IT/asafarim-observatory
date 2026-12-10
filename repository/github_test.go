@@ -28,6 +28,12 @@ func TestGitHubRepositoryURL(t *testing.T) {
 			t.Errorf("%q unexpectedly accepted as %q", remote, got)
 		}
 	}
+	if got := githubRepositoryURL("git@github-work:example/repo.git", "github-work"); got != want {
+		t.Errorf("configured GitHub SSH alias => %q, want %q", got, want)
+	}
+	if got := githubRepositoryURL("git@github-work:example/repo.git"); got != "" {
+		t.Errorf("unconfigured SSH alias unexpectedly accepted as %q", got)
+	}
 	if validGitHubURL("https://user:fixture@github.com/example/repo") || validGitHubURL(want+"?token=fixture") {
 		t.Fatal("snapshot validation accepted a noncanonical GitHub URL")
 	}

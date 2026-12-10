@@ -565,8 +565,11 @@
           <pre><code>./bin/observatory -root "/path/to/repos" -format json &gt; snapshot.json</code
             ></pre>
           <p>
-            Publishing shares the folder path, repository names, branches and change counts on the
-            public dashboard.
+            For a GitHub SSH alias, add <code>-github-ssh-aliases YOUR_ALIAS</code> to the collector command.
+          </p>
+          <p>
+            Publishing shares the folder path, repository names, GitHub links, branches and change
+            counts on the public dashboard.
           </p>
           <label for="workspace-snapshot">Collector snapshot (JSON)</label>
           <input

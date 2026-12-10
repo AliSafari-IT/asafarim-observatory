@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -28,6 +29,7 @@ func run(ctx context.Context, args []string, out, errOut io.Writer) int {
 	flags := flag.NewFlagSet("observatory", flag.ContinueOnError)
 	flags.SetOutput(errOut)
 	root := flags.String("root", ".", "directory containing repository checkouts (direct children only)")
+	githubAliases := flags.String("github-ssh-aliases", "", "comma-separated SSH aliases that point to github.com")
 	format := flags.String("format", "table", "output format: table or json")
 	timeout := flags.Duration("timeout", 5*time.Second, "maximum scan time per repository")
 	showVersion := flags.Bool("version", false, "print version and exit")
@@ -48,7 +50,13 @@ func run(ctx context.Context, args []string, out, errOut io.Writer) int {
 		fmt.Fprintln(out, "observatory "+version)
 		return 0
 	}
-	snapshot, err := repository.Scan(ctx, *root, *timeout)
+	var aliases []string
+	for _, alias := range strings.Split(*githubAliases, ",") {
+		if alias = strings.TrimSpace(alias); alias != "" {
+			aliases = append(aliases, strings.ToLower(alias))
+		}
+	}
+	snapshot, err := repository.Scan(ctx, *root, *timeout, aliases...)
 	if err != nil {
 		fmt.Fprintln(errOut, "observatory:", err)
 		return 1
