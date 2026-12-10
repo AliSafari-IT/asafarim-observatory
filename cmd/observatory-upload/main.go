@@ -58,7 +58,7 @@ func run(ctx context.Context, args []string, out, errOut io.Writer) int {
 		return 2
 	}
 	if *version {
-		fmt.Fprintln(out, "observatory-upload 0.1.0")
+		fmt.Fprintln(out, "observatory-upload 0.1.1")
 		return 0
 	}
 	if flags.NArg() != 0 || *timeout <= 0 {

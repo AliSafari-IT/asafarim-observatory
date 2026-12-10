@@ -16,7 +16,7 @@ import (
 	"github.com/AliSafari-IT/asafarim-observatory/repository"
 )
 
-const Version = "0.2.4"
+const Version = "0.2.5"
 
 type Config struct {
 	Root           string

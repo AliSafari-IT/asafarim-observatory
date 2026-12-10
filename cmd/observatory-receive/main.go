@@ -25,7 +25,7 @@ func run(args []string, input io.Reader, out, errOut io.Writer) int {
 		return 2
 	}
 	if *version {
-		fmt.Fprintln(out, "observatory-receive 0.1.0")
+		fmt.Fprintln(out, "observatory-receive 0.1.1")
 		return 0
 	}
 	if flags.NArg() != 0 || *root == "" || *history == "" {

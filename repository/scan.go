@@ -34,6 +34,7 @@ type Repository struct {
 	ChangedFiles  int    `json:"changed_files"`
 	Error         string `json:"error,omitempty"`
 	WorktreeGroup string `json:"worktree_group,omitempty"`
+	GitHubURL     string `json:"github_url,omitempty"`
 }
 
 // Scan inspects only direct children with a .git directory or worktree file.
@@ -100,6 +101,9 @@ func inspect(ctx context.Context, path, name string) Repository {
 		if resolved, err := filepath.EvalSymlinks(commonPath); err == nil {
 			repo.WorktreeGroup = fmt.Sprintf("%x", sha256.Sum256([]byte(resolved)))
 		}
+	}
+	if remote, err := git(ctx, path, "remote", "get-url", "origin"); err == nil {
+		repo.GitHubURL = githubRepositoryURL(string(remote))
 	}
 	status, err := git(ctx, path, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=none")
 	if err != nil {

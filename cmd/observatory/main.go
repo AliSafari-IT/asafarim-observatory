@@ -16,7 +16,7 @@ import (
 	"github.com/AliSafari-IT/asafarim-observatory/repository"
 )
 
-const version = "0.2.1"
+const version = "0.2.2"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)

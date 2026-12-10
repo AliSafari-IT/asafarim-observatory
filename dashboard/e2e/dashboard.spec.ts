@@ -32,6 +32,7 @@ async function fixtures(page: Page, role = 'admin', context: Record<string, unkn
       branch: 'main',
       detached: false,
       changed_files: index === 1 ? 1 : 0,
+      ...(index === 0 ? { github_url: 'https://github.com/example/repo' } : {}),
       ...(index < 2 ? { worktree_group: 'shared-fixture' } : {})
     }));
     if (route.request().method() === 'POST') calls.push(`${url.pathname}:${workspace}`);
@@ -69,6 +70,10 @@ test('section selection follows clicks, back navigation and manual scrolling', a
   await fixtures(page);
   await page.goto('/');
   await expect(page.getByText('local-repo-18', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'GitHub repository example/repo' })).toHaveAttribute(
+    'href',
+    'https://github.com/example/repo'
+  );
   const nav = page.getByRole('navigation', { name: 'Dashboard navigation' });
   const repos = nav.getByRole('link', { name: /Repositories/ });
   const overview = nav.getByRole('link', { name: /Overview/ });
