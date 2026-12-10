@@ -20,11 +20,11 @@
   <div class="hero">
     <div class="story">
       <p class="byline">Ali Safari <span>AI full-stack developer &amp; QA engineer</span></p>
-      <h1 id="project-title">What changed across your Git workspace?</h1>
+      <h1 id="project-title">See what changed across my Git workspace</h1>
       <p class="lede">
-        I built Observatory to make that question easy to answer. It brings saved snapshots of Git
-        repositories into one dashboard so you can spot unfinished work, compare scans and inspect
-        the evidence behind AI-generated findings.
+        I built Observatory to track changes across my Git repositories. This demo uses saved scans
+        from my laptop so you can explore unfinished work, compare snapshots and inspect the
+        evidence behind AI-generated findings.
       </p>
       <div class="actions">
         <a class="primary" href="#workspace"
@@ -34,7 +34,10 @@
           >View source on GitHub <span aria-hidden="true">↗</span></a
         >
       </div>
-      <p class="guest-note">Browse the public workspace without signing in.</p>
+      <p class="guest-note">
+        Browse my public snapshots without signing in. To analyze your own repositories,
+        <a href={`${source}/tree/main/cmd/observatory`}>run the open-source collector locally</a>.
+      </p>
     </div>
 
     <div class="pipeline">
@@ -172,6 +175,11 @@
     margin: 0.8rem 0 0;
     color: var(--muted);
     font-size: 0.85rem;
+  }
+  .guest-note a {
+    color: var(--mint);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
   .pipeline {
     padding: clamp(1rem, 2.5vw, 1.8rem);
