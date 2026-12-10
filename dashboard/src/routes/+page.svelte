@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import ThemeToggle from '#lib/ThemeToggle.svelte';
+  import ProjectOverview from '#lib/ProjectOverview.svelte';
   import SummaryPanel from '#lib/SummaryPanel.svelte';
   import {
     APIError,
@@ -45,6 +46,7 @@
   );
   const sectionNames: Record<string, string> = {
     overview: 'Overview',
+    workspace: 'Workspace dashboard',
     repositories: 'Repositories',
     history: 'Saved history'
   };
@@ -278,7 +280,8 @@
       frame = requestAnimationFrame(() => {
         frame = 0;
         let current = 'overview';
-        for (const id of ['repositories', 'history']) {
+        for (const id of ['workspace', 'repositories', 'history']) {
+          if (id === 'workspace' && signedIn) continue;
           const element = document.getElementById(id);
           if (element && element.getBoundingClientRect().top <= 180) current = id;
         }
@@ -310,10 +313,10 @@
 </script>
 
 <svelte:head>
-  <title>ASafariM Observatory — Workspace overview</title>
+  <title>ASafariM Observatory — Ali Safari’s Git workspace dashboard</title>
   <meta
     name="description"
-    content="Your saved workspace snapshots, repository status and observed history in one place."
+    content="Explore Ali Safari’s Git workspace dashboard and the Go, Python, OpenAI and SvelteKit engineering behind it."
   />
 </svelte:head>
 
@@ -336,6 +339,15 @@
             class="nav-dot"
           ></span>{/if}</a
       >
+      {#if !signedIn}
+        <a
+          href="#workspace"
+          class:active={activeSection === 'workspace'}
+          aria-current={activeSection === 'workspace' ? 'location' : undefined}
+          onclick={() => (activeSection = 'workspace')}
+          ><span aria-hidden="true">▤</span> Workspace dashboard</a
+        >
+      {/if}
       <a
         href="#repositories"
         class:active={activeSection === 'repositories'}
@@ -369,7 +381,7 @@
       </p>
     </div>
     <div class="sidebar-footer">
-      Go <span>↔</span> Python <span>↔</span> Svelte<small>Dashboard v0.5.0</small>
+      Go <span>↔</span> Python <span>↔</span> Svelte<small>Dashboard v0.6.0</small>
     </div>
   </aside>
 
@@ -377,16 +389,30 @@
     <header class="topbar">
       <span
         >Workspace <span class="slash">/</span> <strong>{sectionNames[activeSection]}</strong></span
-      ><span class:online={health?.status === 'ok'} class="connection"
-        ><span class="tiny-dot"></span>{health
-          ? `API v${health.version} connected`
-          : loading
-            ? 'Connecting to API'
-            : 'API unavailable'}</span
-      >
+      >{#if signedIn}<span class:online={health?.status === 'ok'} class="connection"
+          ><span class="tiny-dot"></span>{health
+            ? `API v${health.version} connected`
+            : loading
+              ? 'Connecting to API'
+              : 'API unavailable'}</span
+        >{/if}
       <ThemeToggle />
     </header>
     <div class="content" id="overview">
+      {#if !signedIn}<ProjectOverview />{/if}
+      <header id="workspace" aria-labelledby="workspace-title" tabindex="-1">
+        <svelte:element this={signedIn ? 'h1' : 'h2'} class="workspace-title" id="workspace-title">
+          Workspace overview
+        </svelte:element>
+        <p class="workspace-description">
+          {#if !signedIn}
+            Browse repository status, compare saved scans or
+            <a href="#ai-summary">inspect the AI summary</a>.
+          {:else}
+            Browse repository status and compare saved scans.
+          {/if}
+        </p>
+      </header>
       {#if workspaces.length > 1}
         <label class="workspace-select"
           >Workspace
@@ -403,8 +429,8 @@
         <section class="panel access-notice" aria-label="Your workspace access">
           <strong>Public view</strong>
           <p>
-            You are viewing the public laptop workspace, read-only. Sign in with an active ASafariM
-            account to also view the VPS workspace.
+            You can browse all public observations and saved summaries. An active ASafariM account
+            also gives you access to the VPS workspace.
           </p>
           <a href="/login">Sign in</a>
         </section>
@@ -437,11 +463,6 @@
         </section>
       {/if}
       <section class="page-heading">
-        <div>
-          <div class="eyebrow">YOUR DEVELOPMENT LANDSCAPE</div>
-          <h1>Workspace overview<span>.</span></h1>
-          <p>A clear view of your repositories, one saved snapshot at a time.</p>
-        </div>
         <button
           class="refresh"
           onclick={refreshAction}
@@ -478,10 +499,15 @@
               ? 'Your workspace is waiting for its first snapshot.'
               : 'Workspace data could not be refreshed.'}</strong
           >
-          <p>{snapshotError}</p>
+          <p>
+            {authenticatedHosting && !signedIn
+              ? 'Public observations are temporarily unavailable. The project overview and source links are still available.'
+              : snapshotError}
+          </p>
           {#if snapshot}<small
               >Showing the previous successful response from {date(snapshot.scanned_at)}.</small
-            >{/if}{#if missingHistory}<code>./bin/observatory -root /home/ali/repos -save</code
+            >{/if}{#if missingHistory && canManage}<code
+              >./bin/observatory -root /home/ali/repos -save</code
             >{/if}
         </div>
       {/if}
@@ -728,7 +754,7 @@
         </details>
       </section>
       <footer>
-        <span>ASafariM Observatory <span class="footer-separator">/</span> Dashboard v0.5.0</span
+        <span>ASafariM Observatory <span class="footer-separator">/</span> Dashboard v0.6.0</span
         ><span
           >Saved data · {refreshed
             ? `View refreshed ${refreshed.toLocaleTimeString()}`
