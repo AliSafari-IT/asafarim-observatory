@@ -284,7 +284,7 @@ test('the project case study loads before any workspace or authentication reques
 test('the mobile guest case study and dashboard link work when the snapshot is unavailable', async ({
   page
 }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setViewportSize({ width: 320, height: 740 });
   await fixtures(page, 'anonymous', {
     authenticated: false,
     workspaces: [{ id: 'local', label: 'Laptop workspace' }]
@@ -292,7 +292,7 @@ test('the mobile guest case study and dashboard link work when the snapshot is u
   await page.route('**/api/snapshot*', (route) => route.fulfill({ status: 503 }));
   await page.goto('/#overview');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.getByRole('link', { name: 'Explore the dashboard' }).click();
   await expect(page).toHaveURL(/#workspace$/);
   await expect(page.getByRole('heading', { name: 'Workspace overview' })).toBeInViewport();
