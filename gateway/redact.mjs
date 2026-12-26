@@ -1,7 +1,15 @@
+import { createHmac, randomBytes } from "node:crypto";
+
 // The laptop workspace is public, so its raw data must not leave the gateway. This removes local
 // paths and masks every checkout that is not confirmed to belong to a publicly named owner.
 const PUBLIC_OWNERS = ["alisafari-it"];
 const ROOT_LABEL = "Laptop workspace";
+// Names missing from the latest snapshot have no position to number them by. A keyed hash gives
+// them the same label in every response; the random key stops visitors from testing guesses.
+const labelKey = randomBytes(32);
+const historicalLabel = (name) =>
+  "Private checkout " +
+  createHmac("sha256", labelKey).update(String(name)).digest("hex").slice(0, 8);
 
 const isPublic = (repo) => {
   const match = /^https:\/\/github\.com\/([A-Za-z0-9-]+)\/[A-Za-z0-9._-]+$/.exec(
@@ -11,14 +19,37 @@ const isPublic = (repo) => {
 };
 const list = (value) => (Array.isArray(value) ? value : []);
 
-// Matches a name in prose, whatever separators or letter case the writer used.
-const namePattern = (name) => {
+const literal = (value) => value.replace(/[\\^$*+?()[\]{}|/]/g, "\\$&").replaceAll(".", "\\.");
+// Matches a private name in prose, whatever separators or letter case the writer used.
+const privateSource = (name) => {
   const words = name.split(/[-_.\s]+/).filter(Boolean);
-  if (!words.length) return null;
-  const source = words
-    .map((word) => word.replace(/[\\^$*+?()[\]{}|/]/g, "\\$&"))
-    .join("[-_.\\s]*");
-  return new RegExp(`(?<![\\p{L}\\p{N}])${source}(?![\\p{L}\\p{N}])`, "giu");
+  const source = words.length
+    ? words.map(literal).join("[-_.\\s]*")
+    : literal(name);
+  return `(?<![\\p{L}\\p{N}])${source}(?![\\p{L}\\p{N}])`;
+};
+const publicSource = (name) =>
+  `(?<![\\p{L}\\p{N}_-])${literal(name)}(?![\\p{L}\\p{N}_-])`;
+
+// One pass over the original text: labels are never rewritten, and a public name that contains a
+// private one stays whole. Longer names win; on a tie the private name does.
+const proseCleaner = (labels, visible) => {
+  const terms = [
+    ...[...labels].map(([name, label]) => [name, label, privateSource(name)]),
+    ...[...visible].map((name) => [name, null, publicSource(name)]),
+  ]
+    .filter(([name]) => name)
+    .sort(([a], [b]) => b.length - a.length);
+  if (!terms.length) return (text) => String(text ?? "");
+  const pattern = new RegExp(
+    terms.map(([, , source]) => `(${source})`).join("|"),
+    "giu",
+  );
+  return (text) =>
+    String(text ?? "").replace(pattern, (match, ...groups) => {
+      const index = groups.findIndex((group) => group !== undefined);
+      return terms[index][1] ?? match;
+    });
 };
 
 /**
@@ -33,11 +64,12 @@ export function redactWorkspace(body, snapshot) {
   const labels = new Map();
   const nameOf = (name) => {
     if (visible.has(name)) return name;
-    if (!labels.has(name))
-      labels.set(name, `Private checkout ${labels.size + 1}`);
+    if (!labels.has(name)) labels.set(name, historicalLabel(name));
     return labels.get(name);
   };
-  for (const repo of latest) nameOf(repo.name);
+  for (const { name } of latest)
+    if (!visible.has(name) && !labels.has(name))
+      labels.set(name, `Private checkout ${labels.size + 1}`);
 
   const groups = new Map();
   const redactRepository = (repo) => {
@@ -48,8 +80,11 @@ export function redactWorkspace(body, snapshot) {
       if (!groups.has(group)) groups.set(group, `group-${groups.size + 1}`);
       result.worktree_group = groups.get(group);
     }
+    // Imported diagnostics are free text and may quote a path.
+    for (const field of ["error", "latest_error"])
+      if (result[field]) result[field] = "Scan failed";
+    if (!isPublic(repo)) delete result.github_url;
     if (!visible.has(repo.name)) {
-      delete result.github_url;
       if ("branch" in result) result.branch = "";
     }
     return result;
@@ -66,15 +101,7 @@ export function redactWorkspace(body, snapshot) {
     const summary = { ...result.summary };
     summary.evidence = list(summary.evidence).map(redactRepository);
     summary.sources = list(summary.sources).map(baseName);
-    const patterns = [...labels]
-      .sort(([a], [b]) => b.length - a.length)
-      .map(([name, label]) => [namePattern(String(name)), label])
-      .filter(([pattern]) => pattern);
-    const clean = (text) =>
-      patterns.reduce(
-        (value, [pattern, label]) => value.replace(pattern, label),
-        String(text ?? ""),
-      );
+    const clean = proseCleaner(labels, visible);
     summary.headline = clean(summary.headline);
     summary.findings = list(summary.findings).map((finding) => ({
       ...finding,

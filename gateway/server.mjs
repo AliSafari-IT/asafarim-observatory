@@ -429,11 +429,13 @@ export function createGateway({
               }
               const body = JSON.parse(text);
               // Only a snapshot has owners, so the other documents need the latest one as well.
-              const snapshot = body?.scanned_at
-                ? body
-                : body?.repositories || body?.summary
-                  ? await latestSnapshot(target)
-                  : null;
+              let snapshot = null;
+              if (body?.scanned_at) snapshot = body;
+              else if (body?.repositories || body?.summary) {
+                const latest = await latestSnapshot(target);
+                // An import may have switched the workspace meanwhile; then mask every name.
+                if (body.root && latest?.root === body.root) snapshot = latest;
+              }
               const redacted = redactWorkspace(body, snapshot);
               res.writeHead(response.statusCode ?? 502, safe);
               res.end(JSON.stringify(redacted));

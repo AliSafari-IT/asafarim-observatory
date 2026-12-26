@@ -26,7 +26,7 @@ const snapshot = {
       github_url: "https://github.com/ExampleEmployer/client-app",
       branch: "feature/confidential",
     }),
-    repo("client-broken", { branch: "", error: "read branch: git failed" }),
+    repo("client-broken", { branch: "", error: `open ${root}/client-broken/.git: denied` }),
     // An owner that only starts with the public one must stay masked.
     repo("client-lookalike", {
       github_url: "https://github.com/AliSafari-IT-Client/client-lookalike",
@@ -74,17 +74,17 @@ test("paths, foreign owners and unconfirmed checkouts are masked; public checkou
     result.repositories[0].github_url,
     "https://github.com/AliSafari-IT/open-tool",
   );
-  assert.equal(result.repositories[2].error, "read branch: git failed");
+  assert.equal(result.repositories[2].error, "Scan failed");
   assert.equal(snapshot.repositories[1].name, "client-app", "input is untouched");
 });
 
 test("analysis and summary use the same labels, also for checkouts of older snapshots", () => {
   const report = redactWorkspace(analysis, snapshot);
   assert.doesNotMatch(JSON.stringify(report), leaks);
-  assert.deepEqual(
-    report.repositories.map((item) => item.name),
-    ["Private checkout 1", "Private checkout 4", "open-tool"],
-  );
+  const names = report.repositories.map((item) => item.name);
+  assert.equal(names[0], "Private checkout 1");
+  assert.match(names[1], /^Private checkout [0-9a-f]{8}$/);
+  assert.equal(names[2], "open-tool");
   assert.deepEqual(report.sources, ["snapshot-1.json"]);
   const ai = redactWorkspace(summary, snapshot);
   assert.doesNotMatch(JSON.stringify(ai), leaks);
@@ -93,6 +93,40 @@ test("analysis and summary use the same labels, also for checkouts of older snap
     "Private checkout 1 and open-tool are clean",
   );
   assert.equal(ai.root, report.root);
+  assert.deepEqual(ai.summary.evidence.map((item) => item.name), names);
+  assert.equal(
+    ai.summary.findings[0].text,
+    `Private checkout 1, ${names[1]}: no changes.`,
+  );
+  const alone = { root, repositories: [analysis.repositories[1]] };
+  assert.equal(redactWorkspace(alone, snapshot).repositories[0].name, names[1]);
+  const failed = {
+    root,
+    repositories: [{ name: "client-app", latest_error: `open ${root}: denied` }],
+  };
+  assert.equal(
+    redactWorkspace(failed, snapshot).repositories[0].latest_error,
+    "Scan failed",
+  );
+});
+
+test("summary text keeps labels and public names whole", () => {
+  const latest = {
+    root,
+    repositories: [
+      repo("client-app"),
+      repo("checkout"),
+      repo("tool"),
+      repo("---"),
+      snapshot.repositories[0],
+    ],
+  };
+  const clean = (headline) =>
+    redactWorkspace({ root, summary: { headline } }, latest).summary.headline;
+  assert.equal(
+    clean("client-app, checkout, TOOL, --- and open-tool."),
+    "Private checkout 1, Private checkout 2, Private checkout 3, Private checkout 4 and open-tool.",
+  );
 });
 
 test("without a readable snapshot every name is masked", () => {
@@ -102,10 +136,11 @@ test("without a readable snapshot every name is masked", () => {
 
 test("no request form, account or outage exposes raw laptop data", async () => {
   let snapshotStatus = 200;
+  let current = snapshot;
   const upstream = http.createServer((req, res) => {
     const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
     const status = path === "/api/snapshot" ? snapshotStatus : 200;
-    const data = { "/api/snapshot": snapshot, "/api/analysis": analysis, "/api/summary": summary }[path];
+    const data = { "/api/snapshot": current, "/api/analysis": analysis, "/api/summary": summary }[path];
     const body = JSON.stringify(status === 200 ? data : { error: { code: "x" } });
     res.writeHead(status, {
       "content-type": "application/json; charset=utf-8",
@@ -171,6 +206,19 @@ test("no request form, account or outage exposes raw laptop data", async () => {
     const head = await get("/api/snapshot", "HEAD");
     assert.equal(head.status, 200);
     assert.equal(head.headers["content-length"], undefined);
+    // The workspace switched to one where the same name is public.
+    current = {
+      ...snapshot,
+      root: "/home/example/other",
+      repositories: [
+        repo("client-app", {
+          github_url: "https://github.com/AliSafari-IT/client-app",
+        }),
+      ],
+    };
+    for (const path of ["/api/analysis", "/api/summary"])
+      assert.doesNotMatch((await get(path)).text, leaks, path);
+    current = snapshot;
     snapshotStatus = 500;
     for (const path of ["/api/analysis", "/api/summary"])
       assert.doesNotMatch((await get(path)).text, leaks, path);
