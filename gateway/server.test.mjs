@@ -152,7 +152,7 @@ test("anonymous visitors read the local workspace but not the VPS workspace, act
     assert.equal(health.status, 200);
     const body = await health.json();
     assert.equal(body.status, "ok");
-    assert.equal(body.gateway_version, "0.3.3");
+    assert.equal(body.gateway_version, "0.3.4");
     assert.equal(
       body.revision,
       process.env.OBSERVATORY_BUILD_REVISION ?? "unknown",

@@ -134,7 +134,7 @@ test("without a readable snapshot every name is masked", () => {
   assert.doesNotMatch(JSON.stringify(report), /open-tool|client/);
 });
 
-test("no request form, account or outage exposes raw laptop data", async () => {
+test("no request form, account or outage exposes raw workspace data", async () => {
   let snapshotStatus = 200;
   let current = snapshot;
   const upstream = http.createServer((req, res) => {
@@ -149,9 +149,13 @@ test("no request form, account or outage exposes raw laptop data", async () => {
     res.end(req.method === "HEAD" ? "" : body);
   });
   await new Promise((resolve) => upstream.listen(8085, "127.0.0.1", resolve));
+  const vps = http.createServer((req, res) => upstream.emit("request", req, res));
+  await new Promise((resolve) => vps.listen(8086, "127.0.0.1", resolve));
   let signedIn = false;
   const gateway = createGateway({
     origin: "https://observatory.example.test",
+    vpsEnabled: true,
+    profile: async () => ({ email: "member@example.test", reviewer: true }),
     auth: {
       handle: async () => false,
       startUrl: () => "/auth/start",
@@ -203,6 +207,13 @@ test("no request form, account or outage exposes raw laptop data", async () => {
         assert.match(response.text, /open-tool/, path);
         assert.doesNotMatch(response.text, leaks, path);
       }
+    for (const name of ["snapshot", "analysis", "summary"]) {
+      const response = await get(`/api/${name}?workspace=vps`);
+      assert.equal(response.status, 200, name);
+      assert.equal(JSON.parse(response.text).root, "VPS workspace");
+      assert.match(response.text, /open-tool/, name);
+      assert.doesNotMatch(response.text, leaks, name);
+    }
     const head = await get("/api/snapshot", "HEAD");
     assert.equal(head.status, 200);
     assert.equal(head.headers["content-length"], undefined);
@@ -220,11 +231,17 @@ test("no request form, account or outage exposes raw laptop data", async () => {
       assert.doesNotMatch((await get(path)).text, leaks, path);
     current = snapshot;
     snapshotStatus = 500;
-    for (const path of ["/api/analysis", "/api/summary"])
+    for (const path of [
+      "/api/analysis",
+      "/api/summary",
+      "/api/analysis?workspace=vps",
+      "/api/summary?workspace=vps",
+    ])
       assert.doesNotMatch((await get(path)).text, leaks, path);
     assert.equal((await get("/api/snapshot")).status, 500);
   } finally {
     await new Promise((resolve) => gateway.close(resolve));
     await new Promise((resolve) => upstream.close(resolve));
+    await new Promise((resolve) => vps.close(resolve));
   }
 });
