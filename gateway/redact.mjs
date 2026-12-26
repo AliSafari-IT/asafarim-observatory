@@ -1,9 +1,8 @@
 import { createHmac, randomBytes } from "node:crypto";
 
-// The laptop workspace is public, so its raw data must not leave the gateway. This removes local
-// paths and masks every checkout that is not confirmed to belong to a publicly named owner.
+// The laptop workspace is public and any registered account can open the VPS workspace, so raw
+// data of either must not leave the gateway. This removes local paths and masks every checkout that is not confirmed to belong to a publicly named owner.
 const PUBLIC_OWNERS = ["alisafari-it"];
-const ROOT_LABEL = "Laptop workspace";
 // Names missing from the latest snapshot have no position to number them by. A keyed hash gives
 // them the same label in every response; the random key stops visitors from testing guesses.
 const labelKey = randomBytes(32);
@@ -53,10 +52,10 @@ const proseCleaner = (labels, visible) => {
 };
 
 /**
- * Redacts one laptop API response. `snapshot` is the raw latest snapshot: it alone knows who owns
+ * Redacts one workspace API response. `snapshot` is the raw latest snapshot: it alone knows who owns
  * a checkout. Without it, every name is masked.
  */
-export function redactWorkspace(body, snapshot) {
+export function redactWorkspace(body, snapshot, rootLabel = "Laptop workspace") {
   if (!body || typeof body !== "object" || Array.isArray(body)) return body;
   const latest = list(snapshot?.repositories);
   const visible = new Set(latest.filter(isPublic).map((repo) => repo.name));
@@ -92,7 +91,7 @@ export function redactWorkspace(body, snapshot) {
   const baseName = (source) => String(source).split(/[\\/]/).pop();
 
   const result = { ...body };
-  if ("root" in result) result.root = ROOT_LABEL;
+  if ("root" in result) result.root = rootLabel;
   if (Array.isArray(result.repositories))
     result.repositories = result.repositories.map(redactRepository);
   if (Array.isArray(result.sources))

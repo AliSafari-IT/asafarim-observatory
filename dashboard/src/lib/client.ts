@@ -1,6 +1,6 @@
 export interface Repository {
   name: string;
-  /** Absent for the public laptop workspace. */
+  /** Absent on the hosted dashboard. */
   path?: string;
   branch: string;
   detached: boolean;

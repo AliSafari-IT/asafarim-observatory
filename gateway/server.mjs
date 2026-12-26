@@ -83,8 +83,8 @@ export function createGateway({
         200,
         JSON.stringify({
           status: "ok",
-          version: "0.3.3",
-          gateway_version: "0.3.3",
+          version: "0.3.4",
+          gateway_version: "0.3.4",
           revision: process.env.OBSERVATORY_BUILD_REVISION ?? "unknown",
         }),
         "application/json",
@@ -377,8 +377,10 @@ export function createGateway({
         "transfer-encoding",
         "upgrade",
         "x-observatory-import",
-        // Laptop responses are read and redacted here, so they must arrive whole and uncompressed.
-        ...(vpsRequest ? [] : ["accept-encoding", "range", "if-range"]),
+        // Responses are read and redacted here, so they must arrive whole and uncompressed.
+        "accept-encoding",
+        "range",
+        "if-range",
       ])
         delete headers[name];
       if (snapshotImport) headers["x-observatory-import"] = "approved";
@@ -416,7 +418,6 @@ export function createGateway({
           delete safe.connection;
           // Decided by response type, not URL: an encoded path must not bypass the redaction.
           if (
-            !vpsRequest &&
             response.headers["content-type"]?.startsWith("application/json")
           ) {
             delete safe["content-length"];
@@ -436,7 +437,11 @@ export function createGateway({
                 // An import may have switched the workspace meanwhile; then mask every name.
                 if (body.root && latest?.root === body.root) snapshot = latest;
               }
-              const redacted = redactWorkspace(body, snapshot);
+              const redacted = redactWorkspace(
+                body,
+                snapshot,
+                vpsRequest ? "VPS workspace" : "Laptop workspace",
+              );
               res.writeHead(response.statusCode ?? 502, safe);
               res.end(JSON.stringify(redacted));
             })().catch(() => {
@@ -634,7 +639,7 @@ async function main() {
   }
   server.listen(8080, "0.0.0.0", () =>
     console.log(
-      "Observatory authenticated gateway 0.3.3 listening on port 8080",
+      "Observatory authenticated gateway 0.3.4 listening on port 8080",
     ),
   );
   const stop = () => {
