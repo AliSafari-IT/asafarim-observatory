@@ -805,7 +805,7 @@
                     <tr role="row" class="detail-row"
                       ><td role="cell" colspan="5"
                         ><div>
-                          <code>{repo.path}</code>{#if repo.error}<p class="inline-error">
+                          {#if repo.path}<code>{repo.path}</code>{/if}{#if repo.error}<p class="inline-error">
                               {repo.error}
                             </p>{/if}{#if summaries.get(repo.name)}{@const summary = summaries.get(
                               repo.name

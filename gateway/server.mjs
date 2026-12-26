@@ -10,6 +10,7 @@ import { createHmac } from "node:crypto";
 import { AccessStore, AccessError, identityProfile } from "./access.mjs";
 import { accessPage, formBody } from "./access-pages.mjs";
 import { page, themeAsset } from "./page.mjs";
+import { redactWorkspace } from "./redact.mjs";
 import { SmtpClient } from "./smtp.ts";
 
 const escape = (value) =>
@@ -26,6 +27,31 @@ export function signedInDashboard(html) {
     '<html lang="en">',
     '<html lang="en" data-observatory-session="signed-in">',
   );
+}
+
+const MAX_JSON_BYTES = 16 * 1024 * 1024;
+async function readBody(response) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of response) {
+    size += chunk.length;
+    if (size > MAX_JSON_BYTES) throw new Error("Private API response too large");
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+// Unreadable or missing snapshots return null, which makes the redaction mask every name.
+async function latestSnapshot(target) {
+  try {
+    const response = await fetch(new URL("/api/snapshot", target), {
+      redirect: "error",
+      signal: AbortSignal.timeout(5000),
+    });
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
 }
 
 export function createGateway({
@@ -57,8 +83,8 @@ export function createGateway({
         200,
         JSON.stringify({
           status: "ok",
-          version: "0.3.2",
-          gateway_version: "0.3.2",
+          version: "0.3.3",
+          gateway_version: "0.3.3",
           revision: process.env.OBSERVATORY_BUILD_REVISION ?? "unknown",
         }),
         "application/json",
@@ -351,6 +377,8 @@ export function createGateway({
         "transfer-encoding",
         "upgrade",
         "x-observatory-import",
+        // Laptop responses are read and redacted here, so they must arrive whole and uncompressed.
+        ...(vpsRequest ? [] : ["accept-encoding", "range", "if-range"]),
       ])
         delete headers[name];
       if (snapshotImport) headers["x-observatory-import"] = "approved";
@@ -386,6 +414,36 @@ export function createGateway({
           const safe = { ...response.headers };
           delete safe["set-cookie"];
           delete safe.connection;
+          // Decided by response type, not URL: an encoded path must not bypass the redaction.
+          if (
+            !vpsRequest &&
+            response.headers["content-type"]?.startsWith("application/json")
+          ) {
+            delete safe["content-length"];
+            delete safe["transfer-encoding"];
+            (async () => {
+              const text = await readBody(response);
+              if (req.method === "HEAD") {
+                res.writeHead(response.statusCode ?? 502, safe);
+                return res.end();
+              }
+              const body = JSON.parse(text);
+              // Only a snapshot has owners, so the other documents need the latest one as well.
+              const snapshot = body?.scanned_at
+                ? body
+                : body?.repositories || body?.summary
+                  ? await latestSnapshot(target)
+                  : null;
+              const redacted = redactWorkspace(body, snapshot);
+              res.writeHead(response.statusCode ?? 502, safe);
+              res.end(JSON.stringify(redacted));
+            })().catch(() => {
+              if (!res.headersSent)
+                send(res, 502, "Private API unavailable.", "text/plain");
+              else res.destroy();
+            });
+            return;
+          }
           res.writeHead(response.statusCode ?? 502, safe);
           response.pipe(res);
         },
@@ -574,7 +632,7 @@ async function main() {
   }
   server.listen(8080, "0.0.0.0", () =>
     console.log(
-      "Observatory authenticated gateway 0.3.2 listening on port 8080",
+      "Observatory authenticated gateway 0.3.3 listening on port 8080",
     ),
   );
   const stop = () => {

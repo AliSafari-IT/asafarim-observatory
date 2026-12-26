@@ -1,6 +1,7 @@
 export interface Repository {
   name: string;
-  path: string;
+  /** Absent for the public laptop workspace. */
+  path?: string;
   branch: string;
   detached: boolean;
   changed_files: number;
